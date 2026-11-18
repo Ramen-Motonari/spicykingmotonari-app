@@ -3680,6 +3680,16 @@ function calcReportFor(session) {
   return { salesTax, salesNoTax, customers, avg, counts, orders, payBreakdown, visitRate, foreignRate };
 }
 
+// テイクアウト（cat:'takeout' の持ち帰り餃子など）の商品別カウント。
+// 通常の「商品別売上高」セクションからは除外されているため、日報では別枠で集計して表示する。
+// counts は calcReportFor() の r.counts（全商品の販売数。テイクアウトも itemId で含まれている）。
+function calcTakeoutCounts(counts) {
+  const items = getMergedMenu().filter(m => m.cat === 'takeout' && !m._hidden);
+  const rows = items.map(m => ({ id: m.id, name: (m.name && m.name.ja) || '(無名)', count: (counts && counts[m.id]) || 0 }));
+  const total = rows.reduce((a, r) => a + r.count, 0);
+  return { rows, total };
+}
+
 // sections は buildMenuSections() が返す [{label, entries:[{id,name}]}]（登録商品から動的生成）。
 // counts は {itemId: 販売数, '10012s': スパイシーつけ麺}。
 function renderMenuCountHTML(counts, sections) {
@@ -3727,6 +3737,17 @@ function renderDailyReport() {
   document.getElementById('all-customers').textContent = all.customers + '人';
   document.getElementById('all-avg').textContent = '¥' + all.avg.toLocaleString();
   document.getElementById('all-menu-count').innerHTML = renderMenuCountHTML(all.counts, buildMenuSections('dinner'));
+  // テイクアウト（持ち帰り餃子）は商品別カウントから除外されているため、末尾に別枠で表示
+  const allTakeout = calcTakeoutCounts(all.counts);
+  if (allTakeout.rows.length) {
+    let toHtml = `<div style="font-size:11px;font-weight:700;color:var(--accent);letter-spacing:1px;margin-top:12px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border)">🥡 テイクアウト</div>`;
+    allTakeout.rows.forEach(row => {
+      const isZero = row.count === 0;
+      toHtml += `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-radius:6px;font-size:12px;${isZero?'opacity:0.4':''}"><span style="color:#ccc">${row.name}</span><span style="font-family:'Oswald',sans-serif;color:${isZero?'var(--muted)':'var(--accent)'};font-weight:700">${row.count}</span></div>`;
+    });
+    toHtml += `<div style="display:flex;justify-content:space-between;padding:6px 8px;margin-top:2px;border-top:1px solid var(--border);font-size:12px;font-weight:800"><span style="color:#fff">合計</span><span style="font-family:'Oswald',sans-serif;color:var(--accent);font-weight:900">${allTakeout.total}</span></div>`;
+    document.getElementById('all-menu-count').insertAdjacentHTML('beforeend', toHtml);
+  }
 
   const lunch = calcReportFor('lunch');
   // ランチ・夜の小計を合算セクションに表示
@@ -3949,6 +3970,15 @@ function buildReportText(session) {
     }
     txt += `\n`;
   });
+
+  // テイクアウト（持ち帰り餃子）：商品別売上高には含めないため別枠で集計して表示
+  const takeout = calcTakeoutCounts(r.counts);
+  if (takeout.rows.length) {
+    txt += `【テイクアウト】\n`;
+    takeout.rows.forEach(row => { txt += `${row.name}　x ${row.count}\n`; });
+    txt += `テイクアウト合計　x ${takeout.total}\n`;
+    txt += `\n`;
+  }
 
   // 麺オプション集計
   const noc = calcNoodleOptionCounts(r.orders);
