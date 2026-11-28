@@ -1092,6 +1092,20 @@ function rebuildMenu() {
     if (!it.custom.noodleSize) it.custom.noodleSize = 1;
   });
 
+  // ヴィーガン醤油ラーメン（店舗が管理APPで手動登録したカスタム商品 / cat:'shouyu'）：
+  //   醤油ラーメンと同じく「麺の量だけ」選べるUIを付与する。
+  //   ・cat が 'shouyu' のため getNoodleSizeOpts / actsAsShouyu が自動で醤油と同じ
+  //     麺サイズ選択肢（平打ち麺 小 / 並 / 大盛り +150円）を使う。
+  //   ・チャーシュー等は付けない（要望：麺の量だけ）。
+  //   ・商品名(ja)で判定（カスタム商品IDは店舗ごとに異なるため）。「ヴィーガン」「ビーガン」両表記に対応。
+  //   ・管理APPで既に noodleSize が付いている場合は上書きしない。
+  menu.forEach(it => {
+    const nm = (it.name && it.name.ja) || '';
+    if (nm.indexOf('ヴィーガン') === -1 && nm.indexOf('ビーガン') === -1) return;
+    it.custom = { ...(it.custom || {}) };
+    if (!it.custom.noodleSize) it.custom.noodleSize = 1;
+  });
+
   // パスカード無料ラーメン（#10067）：SK スパイシーキング(#2) と全く同じUI。
   //   ・ラーメン本体は0円（管理APPで price=0 設定）。辛さ追加・平打ち麺変更などの
   //     追加オプションは SK と同じ料金（オプション文字列の加算）で通常どおり課金される。
