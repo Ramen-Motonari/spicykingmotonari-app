@@ -1608,8 +1608,8 @@ function todayKey() {
 function subscribeSoldout(){
   if(!fbReady) return;
   if(unsubSoldout) unsubSoldout();
-  const today = todayKey();
-  const ref = window.FB.doc(window.FB.db, 'soldout', today);
+  // 売り切れは固定ドキュメント soldout/current に保存（永続・リセットなし／旧: soldout/{今日}）。全端末同期。
+  const ref = window.FB.doc(window.FB.db, 'soldout', 'current');
   unsubSoldout = window.FB.onSnapshot(ref, (snap) => {
     if(snap.exists()){
       const data = snap.data();
@@ -5678,7 +5678,7 @@ async function updateOrderStatus(fbId, status){
 async function toggleSoldout(id){
   if(!fbReady) return;
   const today = todayKey();
-  const ref = window.FB.doc(window.FB.db, 'soldout', today);
+  const ref = window.FB.doc(window.FB.db, 'soldout', 'current');
   const newSet = new Set(soldoutSet);
   if(newSet.has(id)) newSet.delete(id);
   else newSet.add(id);
@@ -5697,7 +5697,7 @@ async function bulkSoldoutChaahan(){
   if(!chahanIds.length) return;
   const allSold = chahanIds.every(id=>soldoutSet.has(id));
   const today = todayKey();
-  const ref = window.FB.doc(window.FB.db, 'soldout', today);
+  const ref = window.FB.doc(window.FB.db, 'soldout', 'current');
   const newSet = new Set(soldoutSet);
   if(allSold) chahanIds.forEach(id=>newSet.delete(id)); // 全て売切 → 一括再開
   else        chahanIds.forEach(id=>newSet.add(id));    // それ以外 → 一括停止

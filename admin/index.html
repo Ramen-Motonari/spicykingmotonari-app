@@ -1319,7 +1319,8 @@ function startOrdersListener() {
 
 function startSoldoutListener() {
   const { doc, onSnapshot } = window.fbApi;
-  const ref = doc(window.fb.db, 'soldout', todayKey());
+  // 売り切れは固定ドキュメント soldout/current に保存（永続・リセットなし／旧: soldout/{今日}）。全端末同期。
+  const ref = doc(window.fb.db, 'soldout', 'current');
   onSnapshot(ref, (snap) => {
     soldoutIds = snap.exists() ? (snap.data().ids || []) : [];
     if (document.getElementById('page-menu').classList.contains('active') && !_menuPageSaving) renderMenuPage();

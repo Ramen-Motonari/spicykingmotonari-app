@@ -513,6 +513,10 @@ body.reorder-mode .ticket-item,body.reorder-mode .ramen-group-card,body.reorder-
 .btn-soldout-confirm{width:100%;padding:14px;border-radius:12px;border:none;background:var(--accent2);color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:'Noto Sans JP',sans-serif}
 .btn-soldout-cancel{width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:14px;cursor:pointer;font-family:'Noto Sans JP',sans-serif}
 .btn-soldout-restore{width:100%;padding:14px;border-radius:12px;border:none;background:var(--green);color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:'Noto Sans JP',sans-serif}
+/* 毎朝10:50の売り切れ確認アラート */
+.sma-title{font-size:17px;font-weight:900;color:var(--text);line-height:1.5;margin-bottom:14px}
+.sma-list{display:flex;flex-direction:column;gap:6px;margin-bottom:20px;max-height:46vh;overflow-y:auto;text-align:left}
+.sma-item{font-size:15px;font-weight:700;color:var(--accent2);background:rgba(192,57,43,0.10);border:1px solid rgba(192,57,43,0.35);border-radius:8px;padding:9px 12px}
 #soldoutScreen{padding:16px}
 .soldout-list-item{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--surface);border-radius:12px;margin-bottom:8px;border:1px solid var(--border)}
 .soldout-list-name{font-size:14px;font-weight:700;color:var(--text)}
@@ -696,7 +700,7 @@ body.register-mode #mergeOverlay>div{
 <div class="app-screen" id="soldoutScreen">
 <div style="padding:16px">
 <div style="font-family:'Oswald',sans-serif;font-size:18px;letter-spacing:2px;margin-bottom:4px">🚫 売り切れ管理</div>
-<div style="font-size:12px;color:var(--muted);margin-bottom:16px">タップして販売再開できます。翌日自動リセット。全端末同期。</div>
+<div style="font-size:12px;color:var(--muted);margin-bottom:16px">タップして販売再開できます。リセットなし（手動で解除するまで保持）。全端末同期。毎朝10:50に確認アラートを表示。</div>
 <div id="soldoutList"></div>
 <div id="soldoutEmpty" style="text-align:center;padding:40px 0;color:var(--muted);font-size:14px;display:none">現在売り切れ商品はありません</div>
 </div>
@@ -715,7 +719,7 @@ body.register-mode #mergeOverlay>div{
 <div style="font-family:'Oswald',sans-serif;font-size:18px;letter-spacing:2px;color:var(--accent2)">🚫 SOLD OUT 管理</div>
 </div>
 <div style="padding:16px">
-<div style="font-size:12px;color:var(--muted);margin-bottom:16px">商品をタップして販売中・停止を切り替えられます。翌日自動リセット。全端末同期。</div>
+<div style="font-size:12px;color:var(--muted);margin-bottom:16px">商品をタップして販売中・停止を切り替えられます。リセットなし（手動で解除するまで保持）。全端末同期。</div>
 <div id="soldoutFullList"></div>
 </div>
 </div>
@@ -754,6 +758,19 @@ body.register-mode #mergeOverlay>div{
 <div class="soldout-icon" id="soldoutModalIcon">🚫</div>
 <div class="soldout-name" id="soldoutModalName"></div>
 <div class="soldout-actions" id="soldoutModalActions"></div>
+</div>
+</div>
+
+<!-- 毎朝10:50の売り切れ確認アラート -->
+<div class="soldout-overlay" id="soldoutMorningAlertOverlay">
+<div class="soldout-modal">
+<div class="soldout-icon">🚫</div>
+<div class="sma-title">現在売り切れ中商品です。<br>確認、解除お願いします。</div>
+<div class="sma-list" id="soldoutMorningAlertList"></div>
+<div class="soldout-actions">
+<button class="btn-soldout-confirm" onclick="closeSoldoutMorningAlert()">確認しました</button>
+<button class="btn-soldout-restore" onclick="openSoldoutFullPage(); closeSoldoutMorningAlert();">売り切れ管理をひらく</button>
+</div>
 </div>
 </div>
 
@@ -988,9 +1005,13 @@ const catOrder = ['ramen','teishoku','side','drink'];
 const catLabel = {ramen:'🍜 ラーメン', teishoku:'🥟 定食', side:'🥟 サイド', drink:'🍺 ドリンク'};
 
 let orders = [], tables = {}, soldoutIds = [];
-// 平打ち麺変更（細麺メニューの麺変更オプション）の売り切れフラグ。soldout/{今日} ドキュメントに保存（翌日自動リセット）
+// 売り切れ設定の保存先ドキュメントID。
+//   以前は todayKey()（日付）を使っていたため日付が変わると実質「翌日自動リセット」されていたが、
+//   要望により固定ID 'current' に変更して永続化（スタッフが手動で解除するまで保持）。全端末同期。
+const SOLDOUT_DOC_ID = 'current';
+// 平打ち麺変更（細麺メニューの麺変更オプション）の売り切れフラグ。soldout/current ドキュメントに保存（永続・手動解除）
 let flatNoodleSoldout = false;
-// 食材レベルの売り切れフラグ。soldout/{今日} ドキュメントに保存（翌日自動リセット）
+// 食材レベルの売り切れフラグ。soldout/current ドキュメントに保存（永続・手動解除）
 //   riceSoldout         : ご飯切れ → オーダーAPPで ライス/半ライス/餃子2個+半ライス/餃子定食/つけ麺 を一括売り切れ
 //   chickenChashuSoldout: 鶏チャーシュー切れ → オーダーAPPのラーメン選択画面で「鶏」選択肢を非表示
 //   porkChashuSoldout   : 豚チャーシュー切れ → オーダーAPPのラーメン選択画面で「豚」選択肢を非表示
@@ -1190,7 +1211,7 @@ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.
 
 function startSoldoutListener() {
 const { doc, onSnapshot } = window.fbApi;
-const ref = doc(window.fb.db, 'soldout', todayKey());
+const ref = doc(window.fb.db, 'soldout', SOLDOUT_DOC_ID);
 onSnapshot(ref, (snap) => {
 const data = snap.exists() ? snap.data() : {};
 soldoutIds = data.ids || [];
@@ -1315,7 +1336,7 @@ function startItemOrderListener() {
 
 async function setSoldoutIdsRemote(ids) {
 const { doc, setDoc, serverTimestamp } = window.fbApi;
-await setDoc(doc(window.fb.db, 'soldout', todayKey()), { ids, updatedAt: serverTimestamp() }, { merge: true });
+await setDoc(doc(window.fb.db, 'soldout', SOLDOUT_DOC_ID), { ids, updatedAt: serverTimestamp() }, { merge: true });
 }
 
 function getSoldoutIds() { return soldoutIds; }
@@ -1323,7 +1344,7 @@ function getSoldoutIds() { return soldoutIds; }
 // 平打ち麺変更の売り切れフラグを更新（オーダーAPPでは平打ち麺変更ボタンが消える）
 async function setFlatNoodleSoldoutRemote(sold) {
 const { doc, setDoc, serverTimestamp } = window.fbApi;
-await setDoc(doc(window.fb.db, 'soldout', todayKey()), { flatNoodleSoldout: !!sold, updatedAt: serverTimestamp() }, { merge: true });
+await setDoc(doc(window.fb.db, 'soldout', SOLDOUT_DOC_ID), { flatNoodleSoldout: !!sold, updatedAt: serverTimestamp() }, { merge: true });
 }
 async function toggleFlatNoodleSoldout() {
 const next = !flatNoodleSoldout;
@@ -1335,7 +1356,7 @@ catch(e) { console.error(e); showToast('エラー: 同期失敗'); }
 //   field: 'riceSoldout' | 'chickenChashuSoldout' | 'porkChashuSoldout' | 'shoyuSoldout'
 async function setSoldoutFlagRemote(field, sold) {
 const { doc, setDoc, serverTimestamp } = window.fbApi;
-await setDoc(doc(window.fb.db, 'soldout', todayKey()), { [field]: !!sold, updatedAt: serverTimestamp() }, { merge: true });
+await setDoc(doc(window.fb.db, 'soldout', SOLDOUT_DOC_ID), { [field]: !!sold, updatedAt: serverTimestamp() }, { merge: true });
 }
 async function toggleIngredientSoldout(field) {
 const cur = field === 'riceSoldout' ? riceSoldout
@@ -2693,6 +2714,52 @@ function tickServeTimers() {
   refreshServeNotif(overdue.map(o => o.tbl));
 }
 setInterval(tickServeTimers, 1000);
+
+// ───── 毎朝10:50 売り切れ確認アラート ─────
+//   売り切れ設定はリセットなし（永続）になったため、毎朝スタッフに確認・解除を促す。
+//   現在売り切れ中の商品名（＋食材レベルの一括売り切れ）を一覧表示する。
+function collectSoldoutNamesForAlert() {
+  const names = [];
+  (soldoutIds || []).forEach(id => {
+    const nm = getOverriddenNameJa(id);
+    if (nm) names.push(nm);
+  });
+  if (riceSoldout)          names.push('ご飯（ライス系 一括）');
+  if (shoyuSoldout)         names.push('醤油（醤油ラーメン系 一括）');
+  if (chickenChashuSoldout) names.push('鶏チャーシュー');
+  if (porkChashuSoldout)    names.push('豚チャーシュー');
+  if (flatNoodleSoldout)    names.push('平打ち麺変更');
+  return names;
+}
+function showSoldoutMorningAlert(names) {
+  const listEl = document.getElementById('soldoutMorningAlertList');
+  if (listEl) listEl.innerHTML = names.map(n => `<div class="sma-item">・${n}</div>`).join('');
+  const ov = document.getElementById('soldoutMorningAlertOverlay');
+  if (ov) ov.classList.add('open');
+}
+function closeSoldoutMorningAlert() {
+  const ov = document.getElementById('soldoutMorningAlertOverlay');
+  if (ov) ov.classList.remove('open');
+}
+window.closeSoldoutMorningAlert = closeSoldoutMorningAlert;
+// 10:50以降・当日未表示・売り切れありのとき1回だけ表示する。
+//   端末の起動タイミングで10:50ちょうどを逃しても取りこぼさないよう 11:30 まで猶予を持たせる。
+//   売り切れが無い朝は表示しない（確認不要）。表示済みかどうかは端末ごとに当日分を記録。
+function checkSoldoutMorningAlert() {
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  if (mins < (10 * 60 + 50) || mins > (11 * 60 + 30)) return;
+  const today = todayKey();
+  let shown = '';
+  try { shown = localStorage.getItem('soldoutMorningAlertShown') || ''; } catch(e) {}
+  if (shown === today) return;
+  const names = collectSoldoutNamesForAlert();
+  if (!names.length) return; // 売り切れなしの朝は出さない（購読前で空の場合も次回チェックで拾う）
+  try { localStorage.setItem('soldoutMorningAlertShown', today); } catch(e) {}
+  showSoldoutMorningAlert(names);
+}
+setInterval(checkSoldoutMorningAlert, 20000);
+checkSoldoutMorningAlert();
 
 function renderTableTicket(tt) {
   let orderList = tt.orders || [];
