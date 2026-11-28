@@ -3084,12 +3084,15 @@ function getAbbrevJa(item) {
   }
   // テイクアウト餃子（id 100〜105）：個数を必ず伝票名に表示する。
   //   店側の nameOverride で「N個」が消えても canonical から個数を補完し「餃子N個」で統一。
+  //   ※この分岐はキッチン表示名(kitchenName)より前に return するため、餃子では表示名に
+  //     付けた【TO】が反映されない。テイクアウト専用商品なのでコード側で【TO】を付与する
+  //     （getAbbrevJaHtml 側で【TO】が赤文字化される）。
   if (typeof id === 'number' && id >= 100 && id <= 105) {
     const _gc = MOTONARI.getMenuById(id);
     const _gcJa = (_gc && _gc.name && _gc.name.ja) || '';
     if (_gcJa.indexOf('餃子') !== -1) {
       const _gm = _gcJa.match(/(\d+)\s*個/);
-      return _gm ? `餃子${_gm[1]}個` : '餃子';
+      return _gm ? `【TO】餃子${_gm[1]}個` : '【TO】餃子';
     }
   }
   // 1. 管理APPの「キッチン伝票表示名」を最優先で使用
