@@ -2728,6 +2728,8 @@ function renderTableTicket(tt) {
   // すべての注文から groups を収集（NEW フラグ付き）
   // 追加注文の NEW 表示は、注文作成から 60 秒以内のものに限定
   const NEW_BADGE_TTL_MS = 60 * 1000;
+  // 注文変更の確認アラートカードは、変更から 45 秒で自動的に消す
+  const EDIT_ALERT_TTL_MS = 45 * 1000;
   const nowMs = Date.now();
   const entries = []; // { grp, order, isNewOrder, _idx }
   orderList.forEach((order, orderIdx) => {
@@ -2828,7 +2830,12 @@ function renderTableTicket(tt) {
   const hasNewItems = entries.some(e => e.isNewOrder);
   // 注文変更で「追加」された未提供アイテムがあるか（伝票下部の確認アラート用）。
   // _addedByEdit は注文変更で追加された行にのみ付く（通常の新規注文には付かない）。
-  const hasEditAdditionUnserved = entries.some(e => (e.grp.items || []).some(it => it && it._addedByEdit && !it.served));
+  // 変更から 45 秒を過ぎたアラートカードは自動的に消す（_editEpoch 基準）。
+  const hasEditAdditionUnserved = entries.some(e => (e.grp.items || []).some(it => {
+    if (!(it && it._addedByEdit && !it.served)) return false;
+    const ep = Number(it._editEpoch || 0);
+    return ep > 0 && (nowMs - ep) < EDIT_ALERT_TTL_MS;
+  }));
   const editAlertHtml = hasEditAdditionUnserved
     ? `<div class="tk-edit-alert" style="margin:6px 10px 8px;background:linear-gradient(135deg,#c0392b 0%,#e74c3c 100%);color:#fff;border-radius:12px;padding:11px 14px;text-align:center;box-shadow:0 2px 10px rgba(192,57,43,.4)"><div style="font-size:14px;font-weight:900;line-height:1.4">⚠️ 注文変更 — 提供済みか未提供かご確認ください</div><div style="font-size:12px;font-weight:700;margin-top:3px;opacity:.95">提供済みであればタップで提供完了にしてください</div></div>`
     : '';
