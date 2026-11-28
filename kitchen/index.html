@@ -2697,10 +2697,8 @@ function renderTableTicket(tt) {
   const _tkLangMap = { ja: 'JP', en: 'EN', zh: 'ZH', ko: 'KO' };
   const _tkLang = _tkLangMap[first.language] || (first.language ? String(first.language).slice(0, 2).toUpperCase() : '');
   const langBadge = _tkLang ? `<span class="ticket-lang">${_tkLang}</span>` : '';
-  // 店内／テイクアウト：テイクアウト時のみバッジ表示。
-  //   orderType が揺れて dinein で保存されるケースがあるため、テイクアウト専用商品
-  //   （持ち帰り餃子など cat:'takeout'）を含む注文も拾って点灯させる（【TO】判定と整合）。
-  const _isTakeout = orderList.some(o => o && (o.orderType === 'takeout' || _hasTakeoutOnlyItem(o.items)));
+  // 店内／テイクアウト：テイクアウト時のみバッジ表示（注文の orderType を参照）
+  const _isTakeout = orderList.some(o => o && o.orderType === 'takeout');
   const takeoutBadge = _isTakeout ? '<span class="ticket-takeout">🛍 テイク</span>' : '';
   // 替え玉オーダー（isPendingKaedamaOrder）処理:
   //   ・過去注文がすべて提供済 → 替え玉だけ表示（新規伝票として最上段に独立）
@@ -3298,39 +3296,13 @@ function parseRamenOpts(opts, mainItem) {
   return result;
 }
 
-// 注文/アイテム配列に「テイクアウト専用商品（cat:'takeout'／例: 持ち帰り餃子 id100-105）」が含まれるか。
-//   注文全体が店内(dinein)でも、この商品だけは持ち帰り包装が必要なので商品単位で【TO】判定に使う。
-function _hasTakeoutOnlyItem(items) {
-  return (Array.isArray(items) ? items : []).some(it => {
-    if (!it) return false;
-    const canon = (it.itemId != null && MOTONARI.getMenuById) ? MOTONARI.getMenuById(it.itemId) : null;
-    return !!(canon && canon.cat === 'takeout');
-  });
-}
-
-// テイクアウトの商品名先頭に赤文字【TO】を付与（キッチン識別用）。
-//   第1引数は注文オブジェクトでも注文ID（文字列）でも可。
-//     ・オブジェクト → その orderType を直接判定（配列検索に依存せず確実）。
-//     ・ID          → orders / paidOrders から逆引き。
-//   第2引数（任意）はそのカード対象のグループ/アイテム（配列・{items}・{main}・単体のいずれも可）。
-//     orderType が揺れて dinein で保存されても、テイクアウト専用商品を含むカードには【TO】を出す。
-//     → 純テイクアウト注文は全商品、店内＋一部持ち帰りの混在注文は該当商品だけに【TO】が付く。
+// テイクアウトの商品名先頭に付けていた赤文字【TO】表示は、不具合のため一旦無効化（2026-11 要望）。
+//   ・この関数は常に空文字を返すため、キッチンの各カードに【TO】は一切表示されない。
+//   ・呼び出し側（renderRamenGroupCard / renderCompactGroupCard / ラーメン・替え玉・サイド一覧）は
+//     そのまま残しているが prefix が空になるだけで無害。
+//   ・再有効化する場合は、ここで orderType==='takeout' 等を判定して
+//     '<span class="to-prefix">【TO】</span>' を返す実装に戻す。
 function takeoutNamePrefix(orderOrId, grpOrItems) {
-  let o = orderOrId;
-  if (!o || typeof o !== 'object') {
-    o = (typeof orders !== 'undefined' && orders.find(x => x.id === orderOrId))
-     || (typeof paidOrders !== 'undefined' && paidOrders.find(x => x.id === orderOrId))
-     || null;
-  }
-  // 注文全体がテイクアウト
-  if (o && o.orderType === 'takeout') return '<span class="to-prefix">【TO】</span>';
-  // 商品単位：テイクアウト専用商品を含むカードは、注文が店内でも【TO】
-  if (grpOrItems) {
-    const items = Array.isArray(grpOrItems) ? grpOrItems
-      : (grpOrItems.items ? grpOrItems.items
-        : (grpOrItems.main ? [grpOrItems.main] : [grpOrItems]));
-    if (_hasTakeoutOnlyItem(items)) return '<span class="to-prefix">【TO】</span>';
-  }
   return '';
 }
 
@@ -3341,7 +3313,7 @@ function renderRamenGroupCard(orderId, grp) {
   const groupKey = getGroupKey(grp);
 
   // メイン名は常に日本語のカノニカル名 → 省略形（スパ/スパイシーは赤字）
-  const toPrefix = takeoutNamePrefix(orderId, grp);
+  const toPrefix = takeoutNamePrefix(orderId);
   const mainName = toPrefix + getAbbrevJaHtml(main);
   const mainNameJa = (MOTONARI.getMenuById(main.itemId)?.name?.ja) || main.name || '';
 
@@ -3575,7 +3547,7 @@ function renderCompactGroupCard(orderId, grp, isNewOrder) {
   const main = grp.main || grp.items[0];
   const allServed = grp.items.every(i => i.served);
   const groupKey = getGroupKey(grp);
-  const toPrefix = takeoutNamePrefix(orderId, grp);
+  const toPrefix = takeoutNamePrefix(orderId);
   // テイクアウト注文はミニ醤油ラーメンの表示をしない（店内チャーハン限定のお誘いのため）
   const _grpIsTakeout = !!toPrefix;
   // チャーハン＋ミニ醤油ラーメン(¥300)：区切り線＋「＋ミニ醤油」をスタック表示（opts のマーカーは重複を避けて除外）
@@ -3772,7 +3744,7 @@ function renderKaedamaListCard(order, item, itemIdx, unitIdx) {
   const tLabel = order.tableLabel || order.table || '?';
   const { base: _tBase, badge: _tSub } = _listSeatParts(tLabel);
   const name = getAbbrevJaHtml(item);
-  const toPrefix = takeoutNamePrefix(order, item);
+  const toPrefix = takeoutNamePrefix(order);
   const isServed = (Array.isArray(item.servedIndices) && item.servedIndices.includes(unitIdx)) || ((Number(item.qty) || 1) <= 1 && item.served);
   // オプション（硬さ等）を補足表示
   const opts = Array.isArray(item.opts) ? item.opts.filter(o => o != null && String(o).trim() !== '') : [];
@@ -3815,7 +3787,7 @@ function getKaedamaRightBadgeSmall(main) {
 function renderRamenListCard(order, main, addons, unitIdx, isAdditional) {
   const tLabel = order.tableLabel || order.table || '?';
   const { base: _tBase, badge: _tSub } = _listSeatParts(tLabel);
-  const mainName = takeoutNamePrefix(order, main) + getAbbrevJaHtml(main);
+  const mainName = takeoutNamePrefix(order) + getAbbrevJaHtml(main);
   const kaedamaBadge = getKaedamaRightBadgeSmall(main);
   const addBadge = isAdditional ? `<span class="rlist-add-badge">追加</span>` : '';
   // 辛さデフォルト補完
@@ -3960,7 +3932,7 @@ function renderSideListCard(order, item, itemIdx, unitIdx) {
   const tLabel = order.tableLabel || order.table || '?';
   const { base: _tBase, badge: _tSub } = _listSeatParts(tLabel);
   const name = getAbbrevJaHtml(item);
-  const toPrefix = takeoutNamePrefix(order, item);
+  const toPrefix = takeoutNamePrefix(order);
   // qty>1 の場合は servedIndices で個別管理（タップで item 全体トグル）
   const isServed = (Array.isArray(item.servedIndices) && item.servedIndices.includes(unitIdx)) || ((Number(item.qty) || 1) <= 1 && item.served);
   // オプション（温/冷・サイズ等）を補足表示
