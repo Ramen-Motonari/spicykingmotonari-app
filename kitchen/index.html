@@ -2419,6 +2419,15 @@ function stripSpicyMarkerOpts(opts) {
 function getDetailItemName(item) {
   // スパイシーつけ麺は独立商品として商品名を表示
   if (isSpicyTsukemenSelected(item)) return 'スパイシーつけ麺';
+  // テイクアウト餃子（id100-105）：表示名の上書き(nameOverride)が「餃子」等になっていると
+  //   個数（5個など）が落ちてしまうため、canonical の正式名（個数入り。例：餃子 5個（テイクアウト））を
+  //   優先表示する。多言語対応のため detailLang を優先し、無ければ日本語にフォールバック。
+  const _id = item && item.itemId;
+  if (typeof _id === 'number' && _id >= 100 && _id <= 105) {
+    const _gc = MOTONARI.getMenuById(_id);
+    const _nm = _gc && _gc.name && (_gc.name[detailLang] || _gc.name.ja);
+    if (_nm) return _nm;
+  }
   // item.itemId からオーバーライド適用済みの lang ごとの name を返す
   // 取れない場合は元の item.name をそのまま使う
   if (item && item.itemId !== undefined) {
