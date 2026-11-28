@@ -3121,8 +3121,12 @@ function spicyRedName(name) {
   return s.replace(/スパイシー|スパ/g, m => `<span style="color:#e74c3c">${m}</span>`);
 }
 // getAbbrevJa の結果を「スパ/スパイシー赤字」HTMLにして返す（伝票表示専用）
+//   ・加えて、管理APPのキッチン伝票表示名に手動で付けた「【TO】」の文字だけを赤文字にする。
+//     （キッチン表示名(kitchenName)は省略処理を通さずそのまま返るため、文字列として残っている）
 function getAbbrevJaHtml(item) {
-  return spicyRedName(getAbbrevJa(item));
+  let html = spicyRedName(getAbbrevJa(item));
+  html = html.replace(/【TO】/g, '<span class="to-prefix">【TO】</span>');
+  return html;
 }
 
 // SP系（チャーシュー3枚）判定
