@@ -1090,13 +1090,13 @@ function rebuildMenu() {
     if (nm.indexOf('ワイルドナガサワ') !== -1 && !it.spicy) it.spicy = true;
   });
 
-  // 学生ラーメン（#10051）：醤油と全く同じUIにするため custom を醤油同等に注入。
-  //   ・チャーシュー選択（豚/鶏 必須）＋麺サイズ選択。管理APPで既に設定済みなら上書きしない。
+  // 学生ラーメン（#10051）：麺サイズ選択のみ付与。チャーシュー選択は出さない（要望で削除）。
+  //   ・管理APPで chashu が設定されていても出さないよう delete で明示的に除去する。
   //   ・麺サイズは getNoodleSizeOpts(id=10051) が「醤油＋細麺（大盛りサイズ）に変更」を返す。
   menu.forEach(it => {
     if (it.id !== 10051) return;
     it.custom = { ...(it.custom || {}) };
-    if (!it.custom.chashu)     it.custom.chashu = 1;
+    delete it.custom.chashu;                       // チャーシュー選択UIを出さない（要望で削除）
     if (!it.custom.noodleSize) it.custom.noodleSize = 1;
   });
 
