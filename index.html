@@ -807,6 +807,13 @@ function availableChashuOpts(langArg){
 const kataOpts   = {ja:['かため','ふつう','やわ'],en:['Firm','Medium','Soft'],zh:['硬','普通','软'],ko:['단단히','보통','부드럽게']};
 const topOpts    = {ja:['とんかつ','チキンカツ'],en:['Tonkatsu','Chicken Katsu'],zh:['炸猪排','炸鸡排'],ko:['돈카츠','치킨카츠']};
 const riceOpts   = {ja:['ライス並','ライス大盛り（無料）','ミニチャーシュー丼に変更 +¥100'],en:['Rice Regular','Rice Large (Free)','Switch to Mini Chashu Bowl +¥100'],zh:['米饭普通','米饭大碗（免费）','换成迷你叉烧盖饭 +¥100'],ko:['라이스 보통','라이스 곱배기（무료）','미니 차슈 동으로 변경 +¥100']};
+// 完飲完食チャレンジ（#10072 ジャンボタンメン等）：する/しない の必須選択。
+//   内部値は 'yes'/'no' のコードで保持（表示は多言語、キッチン伝票は日本語固定「チャレンジする/しない」）。
+const challengeLabels = {
+  title: {ja:'完飲完食チャレンジ',en:'Finish-It-All Challenge',zh:'完饮完食挑战',ko:'완음완식 챌린지'},
+  yes:   {ja:'する',en:'Yes',zh:'挑战',ko:'도전'},
+  no:    {ja:'しない',en:'No',zh:'不挑战',ko:'안 함'}
+};
 // 麺サイズ選択（とんこつ）：細麺(並・大盛り) / 平打ち麺(少・並・大盛り)
 const noodleSizeOptsWeekday = {
   ja:['細麺 並','細麺 大盛り 無料🎉','平打ち麺 少 +150円','平打ち麺 並 +150円','平打ち麺 大盛り +250円'],
@@ -860,6 +867,7 @@ const noodleSizeOptsGakusei = {
 };
 function getNoodleSizeOpts(l, cat, id){
   if (id === 10051) return noodleSizeOptsGakusei[l];   // 学生ラーメン：醤油＋細麺変更
+  if (id === 10071) return noodleSizeOptsShouyu[l];    // タンメン(#10071)：醤油同様の麺量（平打ち 小/並/大+150）
   if (cat === 'shouyu') return noodleSizeOptsShouyu[l];
   if (cat === 'teishoku') return isLunchWeekday() ? noodleSizeOptsTeishokuWeekday[l] : noodleSizeOptsTeishokuWeekend[l];
   return isLunchWeekday() ? noodleSizeOptsWeekday[l] : noodleSizeOptsWeekend[l];
@@ -868,7 +876,7 @@ function getNoodleSizeOpts(l, cat, id){
 function isGakuseiRamen(item){ return !!item && item.id === 10051; }
 // パスカード無料ラーメン(#10067) 判定：ラーメンパスカード所持者限定のパスワードゲート対象。
 function isPassCardRamen(item){ return !!item && item.id === 10067; }
-function actsAsShouyu(item){ return !!item && (item.cat === 'shouyu' || isGakuseiRamen(item)); }
+function actsAsShouyu(item){ return !!item && (item.cat === 'shouyu' || isGakuseiRamen(item) || item.id === 10071); }
 // 学生大盛り無料／平日ランチ大盛り無料 用の「無料大盛り」表記を返す（曜日に依存せず無料版を返す）
 //   ・醤油は大盛り無料の対象外（''）
 function getFreeLargeNoodleOpt(cat, l){
@@ -1104,6 +1112,21 @@ function rebuildMenu() {
     if (nm.indexOf('ヴィーガン') === -1 && nm.indexOf('ビーガン') === -1) return;
     it.custom = { ...(it.custom || {}) };
     if (!it.custom.noodleSize) it.custom.noodleSize = 1;
+  });
+
+  // タンメン（#10071）：醤油同様に「麺の量だけ」選べるUI（平打ち 小/並/大+150）を付与。他オプションなし。
+  //   ・getNoodleSizeOpts(id=10071)=醤油の麺量、actsAsShouyu(id=10071)=true で醤油と同じ挙動。
+  menu.forEach(it => {
+    if (it.id !== 10071) return;
+    it.custom = { ...(it.custom || {}) };
+    if (!it.custom.noodleSize) it.custom.noodleSize = 1;
+  });
+
+  // ジャンボタンメン（#10072）：「完飲完食チャレンジ する/しない」だけを選ばせる。他オプションなし。
+  menu.forEach(it => {
+    if (it.id !== 10072) return;
+    it.custom = { ...(it.custom || {}) };
+    if (!it.custom.challenge) it.custom.challenge = 1;
   });
 
   // パスカード無料ラーメン（#10067）：SK スパイシーキング(#2) と全く同じUI。
@@ -2838,6 +2861,18 @@ function renderModal(){
     reqHtml += optGrpReq(kataLabel,'kata',kataOpts[lang],missing,{disabled:kataDisabled, disabledNote:kataNote});
   }
   if(c.rice)       reqHtml+=optGrpReq(t.optRice,'rice',riceOpts[lang],missing,{breakBefore:[2]});
+  // 完飲完食チャレンジ（#10072 等）：する/しない の必須選択（内部値 yes/no）
+  if(c.challenge){
+    const _cl = challengeLabels;
+    const _isMiss = missing.includes('challenge');
+    reqHtml += `<div class="option-group" id="field-challenge" style="border:none;padding:6px 0">
+      <div class="option-label">${_cl.title[lang]||_cl.title.ja}</div>
+      <div class="option-btns">
+        <button class="option-btn ${curOpts.challenge==='yes'?'selected':''}" onclick="pickChallenge('yes')">${_cl.yes[lang]||_cl.yes.ja}</button>
+        <button class="option-btn ${curOpts.challenge==='no'?'selected':''}" onclick="pickChallenge('no')">${_cl.no[lang]||_cl.no.ja}</button>
+      </div>
+    </div>`;
+  }
   // SKつけ麺：「冷やし！スパイシーつけ麺に変更 +¥100」トグル（麺の量の上）
   //   ※ #10014（スパイシーつけ麺）は元々スパイシーなのでこのトグルは非表示
   if(isTsukemenItem(item) && item.id !== 10014) {
@@ -3064,7 +3099,7 @@ function hasRequiredFields(){
   if(curItem.cat==='drink' && curItem.drinkOpt) return true;
   // エビキング系：麺の量・粉チーズライスが必須
   if(isEbiKingItem(curItem)) return true;
-  return !!(c.chashu||c.top||c.noodleSize||c.kata||c.rice);
+  return !!(c.chashu||c.top||c.noodleSize||c.kata||c.rice||c.challenge);
 }
 
 // エビキングつけ麺（id 10041）/ 辛エビキングつけ麺（id 10042）/ 海老KINGつけ麺スペシャル（id 10050）/ 新商品（id 10053）判定
@@ -3109,6 +3144,7 @@ function getMissingFields(){
   if(c.kata && !c.noodleSize && !actsAsShouyu(curItem) && cat !== 'teishoku' && !curOpts.kata)
     missing.push({key:'kata',label:t.optNoodle});
   if(c.rice && !curOpts.rice) missing.push({key:'rice',label:t.optRice});
+  if(c.challenge && !curOpts.challenge) missing.push({key:'challenge',label:challengeLabels.title[lang]||challengeLabels.title.ja});
   // ドリンク単品：割り方/銘柄の必須選択
   if(curItem.cat==='drink' && curItem.drinkOpt && !curOpts.drinkChoice)
     missing.push({key:'drinkChoice',label:(curItem.drinkOpt.label[lang]||curItem.drinkOpt.label.ja)});
@@ -3641,6 +3677,10 @@ function spicyGrid(){
   </div>`;
 }
 
+// 完飲完食チャレンジ する/しない 選択（内部値 'yes'/'no'）
+function pickChallenge(v){ curOpts.challenge = v; renderModal(); }
+window.pickChallenge = pickChallenge;
+
 function pickOpt(k,v){
   if(k==='karasa' && v===null) delete curOpts.karasa;
   else curOpts[k]=v;
@@ -3880,6 +3920,8 @@ function addCart(){
   if(curOpts.kata)       opts.push(curOpts.kata);
   if(curOpts.noodleSize) opts.push(curOpts.noodleSize);
   if(curOpts.rice)       opts.push(curOpts.rice);
+  // 完飲完食チャレンジ：キッチン伝票は日本語固定「チャレンジする/チャレンジしない」で記録（キッチンで色分け表示）
+  if(curOpts.challenge)  opts.push(curOpts.challenge==='yes'?'チャレンジする':'チャレンジしない');
   if(curOpts.tsukemenSpicy) opts.push('スパイシーつけ麺に変更'); // 冷やし！スパイシーつけ麺
   if(curOpts.tsukemenSize) opts.push(curOpts.tsukemenSize); // SKつけ麺の麺の量
   if(curOpts.natto) opts.push(curOpts.natto==='yes'?'納豆あり':'納豆なし'); // つけ出汁に納豆IN

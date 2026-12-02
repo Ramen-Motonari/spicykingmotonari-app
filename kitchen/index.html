@@ -3128,6 +3128,9 @@ function buildOptsHtml(opts, mainItem) {
     const isZero = opt === '0辛';
     if (isSpicy && !isZero) return `<span class="opt-spicy">${opt}</span>`;
     if (isZero) return `<span class="opt-zero">0辛</span>`;
+    // 完飲完食チャレンジ：する=赤文字 / しない=黒文字
+    if (opt === 'チャレンジする')   return `<span style="color:#e53935;font-weight:900">${opt}</span>`;
+    if (opt === 'チャレンジしない') return `<span style="color:#111;font-weight:800">${opt}</span>`;
     return `<span>${opt}</span>`;
   }).join('<span class="opt-sep">/</span>');
 }
