@@ -849,14 +849,14 @@ const tsukemenSizeOpts = {
   zh:['小份 140g','普通 180g','大份 240g'],
   ko:['소 140g','보통 180g','대 240g']
 };
-// 麺サイズ選択（学生ラーメン #10051）：醤油(平打ち麺のみ)＋「細麺（大盛りサイズ）に変更」を追加
-//   ・「細麺（大盛りサイズ）に変更」は追加料金なし（ラベルに +金額 を含めない）。
-//   ・選択時のキッチン伝票表記は「細麺（170g）」に変換する（addCart のペイロード構築側）。
+// 麺サイズ選択（学生ラーメン #10051）：細麺をデフォルトとし、SKシリーズ同様に平打ち麺へ変更可能。
+//   ・細麺 並（デフォルト・¥0）＋ 平打ち麺 小 +150円 / 並 +150円 / 大盛り +250円。
+//   ・大盛り無料・硬さ選択は付けない（要望）。細麺の大盛りや「細麺（大盛りサイズ）に変更」も出さない。
 const noodleSizeOptsGakusei = {
-  ja:['平打ち麺 小','平打ち麺 並','平打ち麺 大盛り +150円','細麺（大盛りサイズ）に変更'],
-  en:['Flat Small','Flat Regular','Flat Large +¥150','Change to Thin (Large size)'],
-  zh:['宽面少量','宽面普通','宽面大碗+¥150','更换为细面（大碗份量）'],
-  ko:['넓은면 적게','넓은면 보통','넓은면 곱배기+¥150','가는면（곱배기 양）으로 변경']
+  ja:['細麺 並','平打ち麺 小 +150円','平打ち麺 並 +150円','平打ち麺 大盛り +250円'],
+  en:['Thin Regular','Flat Less +¥150','Flat Regular +¥150','Flat Large +¥250'],
+  zh:['细面普通','宽面少量+¥150','宽面普通+¥150','宽面大碗+¥250'],
+  ko:['가는면 보통','넓은면 적게+¥150','넓은면 보통+¥150','넓은면 곱배기+¥250']
 };
 function getNoodleSizeOpts(l, cat, id){
   if (id === 10051) return noodleSizeOptsGakusei[l];   // 学生ラーメン：醤油＋細麺変更
@@ -2541,6 +2541,12 @@ function openItem(id){
 // 商品モーダルを実際に開く（各種ゲート通過後に呼ぶ）
 function _openItemModal(item){
   curItem=item; curOpts={}; curQty=1;
+  // 学生ラーメン（#10051）：麺は細麺がデフォルト。モーダルを開いた時点で「細麺 並」を初期選択にしておき、
+  //   SKシリーズ同様に必要な人だけ平打ち麺（小/並 +150・大盛り +250）へ変更できるUIにする。
+  if(isGakuseiRamen(item)){
+    const _no = getNoodleSizeOpts(lang, item.cat, item.id);
+    if(_no && _no[0]) curOpts.noodleSize = _no[0];
+  }
   chaahanSeriesOpen=false; // モーダルを開くたびに鉄板チャーハンシリーズは閉じた状態から
   studentSectionExpanded=false; // モーダルを開くたびに学生替え玉セクションは閉じた状態から
   addonAlcoholExpanded=false; // ドリンクの「その他アルコール」は毎回閉じた状態から
