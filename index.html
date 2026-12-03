@@ -2792,16 +2792,20 @@ function renderModal(){
     const lblOomori = {ja:'大盛り無料 (細麺)',en:'Large FREE (Thin)',zh:'大碗免费 (细面)',ko:'곱배기 무료 (가는면)'}[lang] || '大盛り無料 (細麺)';
     const lblFlatNote = {ja:'※平打ち麺選択中は大盛り無料は対象外です',en:'※ Free Large not available with Flat noodles',zh:'※ 选择宽面时大碗免费不适用',ko:'※ 넓은면 선택 시 곱배기 무료 대상 외'}[lang] || '';
     {
-      // ===== 豚骨・醤油(SK系)・つけ麺/定食 共通：大盛りは注文時／替え玉は注文後 =====
-      //   ・豚骨・餃子定食(細麺)：無料大盛りボタンを表示。醤油(SK系)：無料大盛りは無し。
-      const hasOomori = isTonkotsu || isTeishoku; // 豚骨・餃子定食(細麺)は無料大盛りあり／醤油は無し
-      const lblTitle = {ja:'🎉 平日ランチ特典：替え玉 or 大盛り 無料',en:'🎉 Weekday Lunch: Extra Noodles OR Large — FREE',zh:'🎉 工作日午餐：加面 或 大碗 免费',ko:'🎉 평일 런치：면 추가 또는 곱배기 무료'}[lang] || '';
+      // ===== 平日ランチ特典カード（麺サイズUIあり：豚骨・醤油SK・餃子定食） =====
+      //   ・豚骨 / 餃子定食      ：替え玉 or 大盛り 無料（大盛りボタンを表示）
+      //   ・醤油SK              ：替え玉無料（細麺）のみ（大盛りボタンなし）
+      //   ・替え玉はいずれも「ラーメン注文後」に替え玉注文カードから選択
+      const hasOomori = isTonkotsu || isTeishoku; // 無料大盛りは豚骨・餃子定食(細麺)のみ／醤油は無し
+      const lblTitle = hasOomori
+        ? ({ja:'🎉 平日特典：替え玉 or 大盛り 無料',en:'🎉 Weekday Perk: Extra Noodles OR Large — FREE',zh:'🎉 工作日特惠：加面 或 大碗 免费',ko:'🎉 평일 혜택：면 추가 또는 곱배기 무료'}[lang] || '🎉 平日特典：替え玉 or 大盛り 無料')
+        : ({ja:'🎉 平日特典：替え玉無料（細麺）',en:'🎉 Weekday Perk: Extra Noodles FREE (Thin)',zh:'🎉 工作日特惠：加面免费（细面）',ko:'🎉 평일 혜택：면 추가 무료 (가는면)'}[lang] || '🎉 平日特典：替え玉無料（細麺）');
       const lblKaedamaAfter = {
-        ja:'替え玉をご希望の方は、ラーメンご注文後に「替え玉」からご選択いただけます',
-        en:'Want extra noodles? Order them from "Extra Noodles" after placing your ramen order',
-        zh:'想加面的顾客，可在点完拉面后从「加面」中选择',
-        ko:'면 추가를 원하시면 라멘 주문 후 「면 추가」에서 선택하실 수 있습니다'
-      }[lang] || '';
+        ja:'ラーメンご注文後に替え玉注文カードが表示されます',
+        en:'An extra-noodles order card appears after you place your ramen order',
+        zh:'点完拉面后会显示加面点单卡片',
+        ko:'라멘 주문 후 면 추가 주문 카드가 표시됩니다'
+      }[lang] || 'ラーメンご注文後に替え玉注文カードが表示されます';
       let buttonsHtml = '';
       if(hasOomori){
         const oomoriDisabled = isFlat;
