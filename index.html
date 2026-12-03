@@ -2818,6 +2818,9 @@ function renderModal(){
       </div>`;
     }
   }
+  // ※つけ麺・チャーハン＋ミニラーメンセット等（麺サイズUIなしの teishoku）：
+  //   平日ランチの無料替え玉権利は付与するが、注文画面には特典案内カードは表示しない（要望）。
+  //   お客様は注文後に「替え玉」カードから無料替え玉を選択できる。
   // 学生替え玉（無料）：平日ランチ特典の下に常時表示。表示内容は曜日で切替
   //   ・平日ランチ時　：替え玉 / 半替え玉（平日ランチ特典とは別に1つ選択可能）
   //   ・土日祝・その他：替え玉 / 半替え玉 / 大盛り　どれか1つ無料
@@ -4015,11 +4018,11 @@ function addCart(){
   //   キッチンは初回伝票では替え玉を出さない。お客様が替え玉を注文したタイミングで厨房へ届く。
   if (isLunchWeekday()
       && (curItem.cat === 'tonkotsu' || actsAsShouyu(curItem) || curItem.cat === 'teishoku')
-      && curItem.custom && curItem.custom.noodleSize
       && curOpts.lunchFreeChoice !== 'oomori') {
-    // 豚骨・醤油(SK系)・つけ麺/定食：替え玉は注文時に選ばず、ラーメン注文後に「替え玉」から選択。
-    //   「大盛り無料」を取らなかった場合に無料替え玉権利を自動付与（取った場合は二重取り防止で付与しない）。
-    //   麺サイズUIを持つラーメンのみ対象（平日ランチ特典UIの表示条件と一致）。
+    // 豚骨・醤油(SK系)・定食・つけ麺・チャーハン＋ミニラーメンセット：替え玉は注文時に選ばず、
+    //   ラーメン注文後に「替え玉」から選択。「大盛り無料」を取らなかった場合に無料替え玉権利を
+    //   自動付与（取った場合は二重取り防止で付与しない）。teishoku は麺サイズUIが無い商品
+    //   （つけ麺10041/10042/10050・チャーハンセット10034）にも付与する。
     mainCartItem.pendingKaedamaRight = {
       type: 'full',
       requested: false,
@@ -4398,7 +4401,7 @@ async function placeOrder(){
       try { buildTabs(); renderMenu(); } catch(e){}
     }
     $('successScreen').classList.add('open');
-    updateSuccessKaedamaPrompt();
+    updateKaedamaFloatBtn(); // 成功画面カード表示＋フローティングボタンを隠す
     cart=[];
     updateCartBar();
   } catch(e) {
@@ -4410,7 +4413,7 @@ async function placeOrder(){
   }
 }
 
-function resetOrder(){ $('successScreen').classList.remove('open'); }
+function resetOrder(){ $('successScreen').classList.remove('open'); updateKaedamaFloatBtn(); }
 
 function showPaidScreen(){
   sessionActive = false;
@@ -4970,7 +4973,12 @@ function updateKaedamaFloatBtn() {
   // 保留権利あり、かつメニュー画面表示中、かつ替え玉モーダル未表示
   const overlay = document.getElementById('kaedamaPendingOverlay');
   const overlayOpen = overlay && overlay.style.display === 'flex';
-  const showBtn = pending.length > 0 && !overlayOpen && sessionActive;
+  // 注文完了画面を開いている間は、画面内の替え玉カード(scKaedamaPrompt)が同じ役割を果たすため
+  // フローティングボタンは隠す（重複・ボタン重なり防止）。メニュー画面では従来どおり表示。
+  const scEl = document.getElementById('successScreen');
+  const scOpen = !!(scEl && scEl.classList.contains('open'));
+  // 権利が無くてもラーメン注文後は表示（有料の替え玉をいつでも注文できるように）
+  const showBtn = (pending.length > 0 || window._sessionHasRamen) && !overlayOpen && sessionActive && !scOpen;
   // デバッグログ：ボタンが出ない場合の原因切り分け用
   console.log('[kaedamaFloatBtn]',
     'pending=', pending.length,
@@ -4992,10 +5000,11 @@ function updateKaedamaFloatBtn() {
 function updateSuccessKaedamaPrompt() {
   const el = document.getElementById('scKaedamaPrompt');
   if (!el) return;
-  // 未注文の替え玉権利（無料／学生無料／有料）があるときだけ表示
+  // ラーメンを注文していれば表示（未注文の替え玉権利がある時 or セッションでラーメン注文済み）。
+  // 権利が無くても替え玉カテゴリー全商品を有料で注文できるため常に出す。
   let pendingLen = 0;
   try { pendingLen = getPendingKaedamaRights().length; } catch(e) { pendingLen = 0; }
-  const show = pendingLen > 0 && sessionActive;
+  const show = (pendingLen > 0 || window._sessionHasRamen) && sessionActive;
   el.style.display = show ? 'block' : 'none';
   if (!show) return;
   // 多言語テキスト
@@ -5015,17 +5024,112 @@ function updateSuccessKaedamaPrompt() {
 // 保留権利を選択モーダルにロード
 let _pendingKaedamaSelections = {}; // { rightIdx: { type:'full'|'half', hardness:string } }
 
+// ===== 注文後カード：替え玉カテゴリー全商品の「有料追加注文」セクション =====
+//   替え玉・半替え玉の無料は上部の「権利」セクションで消化。ここは常に定価の追加注文。
+let _paidKaedamaSel = {}; // { itemId(String): [firmness|null, ...] }（配列長=数量）
+const KAEDAMA_HARD_KEYS = ['ふつう','かため','やわらかめ','ばりかた'];
+function getOrderableKaedamaItems(){
+  // 替え玉カテゴリー(extranoodles)の販売中商品（メニュー順を維持）
+  return (menu||[]).filter(m => m.cat === KAEDAMA_CAT_KEY && (typeof isItemSoldout==='function' ? !isItemSoldout(m.id) : true));
+}
+function paidKaedamaTotal(){
+  let t = 0;
+  Object.keys(_paidKaedamaSel).forEach(k => {
+    const arr = _paidKaedamaSel[k]; if(!arr) return;
+    const it = (menu||[]).find(m => String(m.id) === k);
+    if (it) t += (Number(it.price)||0) * arr.length;
+  });
+  return t;
+}
+function stepPaidKaedama(id, delta){
+  const k = String(id);
+  const arr = _paidKaedamaSel[k] || (_paidKaedamaSel[k] = []);
+  if (delta > 0){ if (arr.length < 20) arr.push(null); }
+  else { if (arr.length > 0) arr.pop(); }
+  renderPaidKaedamaPart();
+  refreshPendingKaedamaSubmitBtn();
+}
+function pickPaidKaedamaHard(id, unitIdx, hardness){
+  const k = String(id);
+  const arr = _paidKaedamaSel[k];
+  if (!arr || unitIdx >= arr.length) return;
+  arr[unitIdx] = hardness;
+  renderPaidKaedamaPart();
+  refreshPendingKaedamaSubmitBtn();
+}
+window.stepPaidKaedama = stepPaidKaedama;
+window.pickPaidKaedamaHard = pickPaidKaedamaHard;
+// 有料追加注文セクションを #kaedamaPaidPart 内のみ再描画（権利セクションの選択状態は保持）
+function renderPaidKaedamaPart(){
+  const host = document.getElementById('kaedamaPaidPart');
+  if (!host) return;
+  const items = getOrderableKaedamaItems();
+  if (!items.length){ host.innerHTML = ''; return; }
+  const L = {
+    heading: {ja:'🍜 替え玉を追加注文（有料）',en:'🍜 Add extra noodles (paid)',zh:'🍜 追加加面（付费）',ko:'🍜 면 추가 주문（유료）'}[lang] || '🍜 替え玉を追加注文（有料）',
+    note:    {ja:'お好きな替え玉をその場で注文できます（お会計に加算されます）',en:'Order any extra noodles now (added to your bill)',zh:'可现场点任意加面（将计入账单）',ko:'원하시는 면 추가를 지금 주문（계산서에 추가됩니다）'}[lang] || '',
+    hardness:{ja:'硬さ',en:'Firmness',zh:'硬度',ko:'굳기'}[lang] || '硬さ',
+    total:   {ja:'追加合計',en:'Add-on total',zh:'追加合计',ko:'추가 합계'}[lang] || '追加合計',
+    cup:     {ja:'杯目',en:'',zh:'份',ko:'번째'}[lang] || '杯目'
+  };
+  const onStyle = 'background:#e65100;color:#fff';
+  const offStyle = 'background:#f5f5f5;color:#bdbdbd';
+  let html = `<div style="margin-top:4px;border-top:1.5px dashed #ffd54f;padding-top:12px">
+    <div style="font-size:13px;font-weight:900;color:#e65100;margin-bottom:2px">${L.heading}</div>
+    <div style="font-size:11px;color:#777;margin-bottom:10px;line-height:1.5">${L.note}</div>`;
+  items.forEach(it => {
+    const k = String(it.id);
+    const arr = _paidKaedamaSel[k] || [];
+    const qty = arr.length;
+    const price = Number(it.price)||0;
+    const nm = (it.name && (it.name[lang] || it.name.ja)) || '替え玉';
+    let hard = '';
+    for (let u=0; u<qty; u++){
+      const sel = arr[u];
+      const btns = KAEDAMA_HARD_KEYS.map(key =>
+        `<button onclick="pickPaidKaedamaHard(${it.id},${u},'${key}')" style="flex:1;min-width:0;padding:7px 2px;border-radius:8px;border:1.5px solid ${sel===key?'#e65100':'#e0e0e0'};${sel===key?onStyle:offStyle};font-size:11px;font-weight:800;cursor:pointer;font-family:'Noto Sans JP',sans-serif;line-height:1.2">${key}</button>`
+      ).join('');
+      const cupLbl = (lang==='ja'||lang==='ko') ? `${u+1}${L.cup}` : (lang==='zh'?`${L.cup}${u+1}`:`#${u+1}`);
+      hard += `<div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+        <span style="flex:0 0 auto;width:34px;font-size:10px;font-weight:800;color:#e65100;text-align:right">${cupLbl}</span>
+        <div style="flex:1;display:flex;gap:4px">${btns}</div>
+      </div>`;
+    }
+    html += `<div style="border:1.5px solid #ffe0b2;background:#fffdf7;border-radius:12px;padding:10px 12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div style="font-size:13px;font-weight:900;color:#333;line-height:1.3">${nm}<span style="font-size:11px;font-weight:700;color:#e65100;margin-left:6px">¥${price.toLocaleString()}</span></div>
+        <div style="display:flex;align-items:center;gap:10px;flex:0 0 auto">
+          <button onclick="stepPaidKaedama(${it.id},-1)" style="width:32px;height:32px;border-radius:16px;border:2px solid #e65100;background:#fff;color:#e65100;font-size:18px;font-weight:900;line-height:1;cursor:pointer">－</button>
+          <span style="min-width:18px;text-align:center;font-size:17px;font-weight:900;color:#333">${qty}</span>
+          <button onclick="stepPaidKaedama(${it.id},1)" style="width:32px;height:32px;border-radius:16px;border:2px solid #e65100;background:#e65100;color:#fff;font-size:18px;font-weight:900;line-height:1;cursor:pointer">＋</button>
+        </div>
+      </div>
+      ${qty>0?`<div style="font-size:10px;font-weight:800;color:#e65100;margin-top:8px">${L.hardness}</div>${hard}`:''}
+    </div>`;
+  });
+  const ptotal = paidKaedamaTotal();
+  html += `<div style="display:flex;align-items:center;justify-content:space-between;border-top:1.5px dashed #ffd54f;padding-top:10px;margin-top:2px">
+      <span style="font-size:13px;font-weight:900;color:#333">${L.total}</span>
+      <span style="font-size:18px;font-weight:900;color:#e65100">¥${ptotal.toLocaleString()}</span>
+    </div></div>`;
+  host.innerHTML = html;
+}
+
 function openPendingKaedamaCard() {
   const pending = getPendingKaedamaRights();
-  if (!pending.length) { updateKaedamaFloatBtn(); return; }
+  // ラーメン注文後は権利が無くても開ける（有料追加注文のため）
+  if (!pending.length && !window._sessionHasRamen) { updateKaedamaFloatBtn(); return; }
   _pendingKaedamaSelections = {};
+  _paidKaedamaSel = {};
   const tk = (T_KPC && T_KPC[lang]) || T_KPC.ja;
   const body = document.getElementById('kaedamaPendingBody');
   const sub = document.getElementById('kaedamaPendingSubtitle');
   const ttl = document.getElementById('kaedamaPendingTitle');
   const cancelBtn = document.getElementById('kaedamaPendingCancelBtn');
   if (ttl) ttl.textContent = tk.modalTitle;
-  if (sub) sub.textContent = tk.subtitle(pending.length);
+  if (sub) sub.textContent = pending.length
+    ? tk.subtitle(pending.length)
+    : ({ja:'替え玉カテゴリーからお選びください',en:'Choose from the extra-noodles menu',zh:'请从加面菜单中选择',ko:'면 추가 메뉴에서 선택하세요'}[lang] || '替え玉カテゴリーからお選びください');
   if (cancelBtn) cancelBtn.textContent = tk.cancel;
   // 硬さオプション（内部キーは日本語固定でキッチン伝票互換性を維持）
   const HARDNESS = [
@@ -5072,7 +5176,7 @@ function openPendingKaedamaCard() {
         ${HARDNESS.map(h => `<button data-pkn="hard-${i}-${h.key}" onclick="pickPendingKaedamaHardness(${i},'${h.key}')" style="padding:9px;border-radius:8px;border:1.5px solid #e0e0e0;background:#f5f5f5;color:#bdbdbd;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans JP',sans-serif">${h.label}</button>`).join('')}
       </div>
     </div>`;
-  }).join('');
+  }).join('') + '<div id="kaedamaPaidPart"></div>';
   // 初期デフォルト：保留権利が full → 替え玉 / half → 半替え玉（有料は常に full 固定）
   pending.forEach((p, i) => {
     if (p.paid) {
@@ -5083,6 +5187,7 @@ function openPendingKaedamaCard() {
       pickPendingKaedamaType(i, p.type === 'half' ? 'half' : 'full');
     }
   });
+  renderPaidKaedamaPart(); // 替え玉カテゴリー全商品（有料追加注文）セクション
   document.getElementById('kaedamaPendingOverlay').style.display = 'flex';
   updateKaedamaFloatBtn();
   refreshPendingKaedamaSubmitBtn();
@@ -5096,6 +5201,7 @@ function openPendingKaedamaCard() {
 function closePendingKaedamaCard() {
   document.getElementById('kaedamaPendingOverlay').style.display = 'none';
   _pendingKaedamaSelections = {};
+  _paidKaedamaSel = {};
   window._pendingKaedamaList = null;
   updateKaedamaFloatBtn();
 }
@@ -5158,10 +5264,16 @@ function refreshPendingKaedamaSubmitBtn() {
   if (!btn) return;
   // 1件でも「サイズ + 硬さ」両方選択済みなら送信可能
   // 未選択の権利は今回スキップされ、次回再表示される
-  const anyReady = list.length > 0 && list.some((_, i) => {
+  const anyRightReady = list.length > 0 && list.some((_, i) => {
     const s = _pendingKaedamaSelections[i];
     return s && s.type && s.hardness;
   });
+  // 有料追加：数量>0かつ全杯の硬さが選択済みの商品が1つでもあれば送信可
+  const paidReady = Object.keys(_paidKaedamaSel).some(k => {
+    const arr = _paidKaedamaSel[k];
+    return arr && arr.length > 0 && arr.every(h => !!h);
+  });
+  const anyReady = anyRightReady || paidReady;
   if (anyReady) {
     btn.disabled = false;
     btn.style.background = '#e65100';
@@ -5175,7 +5287,7 @@ function refreshPendingKaedamaSubmitBtn() {
 
 async function submitPendingKaedamaOrder() {
   const list = window._pendingKaedamaList || [];
-  if (!list.length) return;
+  // 権利が無くても、有料追加注文が選択されていれば送信可
   if (!sessionActive) { showPaidScreen(); return; }
   if (!fbReady) { showValidationMsg('⚠️ ' + T[lang].offline); return; }
   if (!currentUser) {
@@ -5191,14 +5303,53 @@ async function submitPendingKaedamaOrder() {
     const submitTargets = list
       .map((p, i) => ({ p, i, sel: _pendingKaedamaSelections[i] || {} }))
       .filter(({ sel }) => sel && sel.type && sel.hardness);
-    if (!submitTargets.length) {
-      // ここには到達しないはず（ボタンが無効化されているため）。念のため早期 return
+    const groupId = `g${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+    // 0) 有料追加注文（替え玉カテゴリー全商品）を構築。1杯=1アイテム行（硬さ別）。
+    const paidItems = [];
+    let paidTotal = 0;
+    let paidMissingFirm = false;
+    Object.keys(_paidKaedamaSel).forEach(k => {
+      const arr = _paidKaedamaSel[k]; if (!arr || !arr.length) return;
+      const it = (menu||[]).find(m => String(m.id) === k); if (!it) return;
+      if (typeof isItemSoldout==='function' && isItemSoldout(it.id)) return; // 売り切れはスキップ
+      const price = Number(it.price) || 0;
+      arr.forEach(firm => {
+        if (!firm) { paidMissingFirm = true; return; }
+        paidItems.push({
+          itemId: it.id,
+          name: (it.name && it.name.ja) || '替え玉',
+          opts: [firm],
+          qty: 1,
+          price,
+          total: price,
+          served: false,
+          servedIndices: [],
+          groupId,
+          isMain: false,
+          isAddon: true,
+          isKaedama: true,
+          kaedamaPrepaid: false,
+          lunchFree: false,
+          kaedamaWasPaid: false
+        });
+        paidTotal += price;
+      });
+    });
+    if (paidMissingFirm) {
+      showValidationMsg('⚠️ ' + ({ja:'追加替え玉の硬さをすべて選んでください',en:'Please select firmness for every extra noodle',zh:'请为每份加面选择硬度',ko:'추가 면 추가의 굳기를 모두 선택해 주세요'}[lang] || '追加替え玉の硬さをすべて選んでください'));
+      if (btn) btn.disabled = false;
+      showLoading(false);
+      return;
+    }
+    if (!submitTargets.length && !paidItems.length) {
+      // 選択なし（ボタン無効のはず）。念のため早期 return
+      if (btn) btn.disabled = false;
+      showLoading(false);
       return;
     }
     // 1) 新規 order として替え玉アイテムを送信（伝票で先頭表示用に isPendingKaedamaOrder:true）
-    //    料金は本注文時に既に支払済（有料権利）または無料権利のため、新規注文の price は 0
-    const groupId = `g${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
-    const items = submitTargets.map(({ p, sel }) => {
+    //    権利分の price は 0（本注文時支払い済／無料）。有料追加分は実価格。
+    const rightItems = submitTargets.map(({ p, sel }) => {
       const isHalf = sel.type === 'half';
       const itemId = isHalf ? 41 : 40;
       const isPaid = !!p.paid;
@@ -5228,6 +5379,8 @@ async function submitPendingKaedamaOrder() {
         parentItemId: p.parentItemId
       };
     });
+    // 権利分（無料/事前注文）＋ 有料追加分 を1オーダーにまとめる
+    const items = [...rightItems, ...paidItems];
     const orderData = {
       sessionId,
       userId: currentUser?.uid || null,
@@ -5238,7 +5391,7 @@ async function submitPendingKaedamaOrder() {
       orderType: window._currentOrderType || 'dinein', // 店内／テイクアウト
 
       items,
-      total: 0,
+      total: paidTotal,
       status: 'pending',
       paymentMethod: null,
       paymentType: null,
