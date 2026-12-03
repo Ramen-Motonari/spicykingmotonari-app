@@ -1071,6 +1071,10 @@ window.adminLogout = adminLogout;
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <!-- html2pdf (HTML → PDF, supports Japanese via canvas rendering) -->
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+<!-- jsPDF / html2canvas 単体版：html2pdf.bundle は window.jspdf / window.html2canvas を公開しないため、
+     デイリーPDFの「用紙いっぱいに引き伸ばす」メイン処理用に個別ロードする（これが無いと余白が残る縦横比フィットにフォールバックする） -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
@@ -6987,17 +6991,19 @@ async function exportKanritablePDF() {
   const m = document.getElementById('kanritableMonth')?.value || '';
   const el = document.getElementById('page-kanritable');
   if (!el) { alert('対象が見つかりません'); return; }
-  // html2pdf は常に「縦横比を保って縮小フィット」するため、表とA3横の縦横比が
-  // 違うと必ず右か下に余白が残る。ここでは表を html2canvas で画像化し、jsPDF で
-  // A3横の用紙いっぱい（ほぼ余白ゼロ）に“引き伸ばして”配置することで余白をなくす。
-  // 縦横比は用紙に合わせて多少伸びるが、文字が大きくなる分には問題ないとの要望。
+  // 用紙は JIS B4 横（364×257mm）。B4プリンターに1:1で出力でき、全面に収まる。
+  //   html2pdf は常に「縦横比を保って縮小フィット」するため、表と用紙の縦横比が
+  //   違うと必ず右か下に余白が残る。ここでは表を html2canvas で画像化し、jsPDF で
+  //   B4横の用紙いっぱい（ほぼ余白ゼロ）に“引き伸ばして”配置することで余白をなくす。
+  //   縦横比は用紙に合わせて多少伸びるが、文字が大きくなる分には問題ないとの要望。
+  const B4_LANDSCAPE = [364, 257]; // JIS B4 (mm) 横向き
   const H2C = window.html2canvas;
   const JS = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : null;
   if (!H2C || !JS) {
     // フォールバック：ライブラリ未露出時は従来の自然フィット（余白は残るが確実に出力）
     await exportElementToPDF('page-kanritable', `デイリー_${m}.pdf`, {
       pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' },
-      format: 'a3', orientation: 'landscape', margin: [3, 3, 3, 3]
+      format: B4_LANDSCAPE, orientation: 'landscape', margin: [3, 3, 3, 3]
     });
     return;
   }
@@ -7009,7 +7015,7 @@ async function exportKanritablePDF() {
       scale: 2, backgroundColor: '#ffffff', useCORS: true, scrollX: 0, scrollY: 0,
       windowWidth: Math.max(document.documentElement.scrollWidth, el.scrollWidth + 60)
     });
-    const pdf = new JS({ unit: 'mm', format: 'a3', orientation: 'landscape' });
+    const pdf = new JS({ unit: 'mm', format: B4_LANDSCAPE, orientation: 'landscape' });
     const pw = pdf.internal.pageSize.getWidth();
     const ph = pdf.internal.pageSize.getHeight();
     const PM = 3; // プリンタの端欠け防止の最小安全余白(mm)
