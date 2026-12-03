@@ -3143,18 +3143,16 @@ function stripParens(s) {
 function getAbbrevJa(item) {
   if (!item) return '';
   const id = item.itemId;
-  // 替え玉（id=40 / id=41）表記の出し分け：
-  //   ・事前注文済バッジから注文された替え玉（isPrepaidKaedamaRequest）→「替え玉（事前注文済）」
-  //   ・無料/有料の区別はせず、お客様が事前に注文した（権利を行使した）ものとして統一表記
-  //   ・上記に該当しない単発の替え玉注文（legacy / 通常追加）は従来通り
-  if (id === 40 || id === 41) {
-    if (item.isPrepaidKaedamaRequest === true) {
-      return (id === 41 ? '半替え玉（事前注文済）' : '替え玉（事前注文済）');
-    }
-  }
-  if (id === 40) {
-    if (item.lunchFree === true) return '無料替え玉';
-    if (item.isKaedama && (item.price === 0 || item.total === 0)) return '無料替え玉';
+  // 替え玉（標準の 替え玉 id=40/41・半替え玉 id=10003）表記：
+  //   ・無料（平日ランチ/学生/権利・price0）→「替え玉（無料）」「半替え玉（無料）」
+  //   ・有料 → 「替え玉」「半替え玉」
+  //   ・硬さ(opts)は別途「※硬さ」として伝票に表示される。
+  //   ※激辛/肉/海老/ノリ替え玉（id 10043/10044/10045/10052）は下の通常表記で商品名をそのまま出す。
+  if (id === 40 || id === 41 || id === 10003) {
+    const isHalf = (id === 41 || id === 10003);
+    const isFree = (item.lunchFree === true) || (item.isKaedama === true && (Number(item.price) === 0 || Number(item.total) === 0));
+    const base = isHalf ? '半替え玉' : '替え玉';
+    return isFree ? (base + '（無料）') : base;
   }
   // 冷やし！SKつけ麺（id:10012）でスパイシー変更が選択された場合は伝票名を「スパイシーつけ麺」に
   if (id === 10012 && Array.isArray(item.opts) && item.opts.some(o => /スパイシーつけ麺に変更/.test(String(o)))) {
@@ -3438,51 +3436,12 @@ function renderRamenGroupCard(orderId, grp) {
 
   const p = parseRamenOpts(opts, main);
 
-  // 替え玉「権利」が紐付いている場合のバッジ（ヘッダー＋金額左側の両方に配置）
-  // 1ラーメン中に複数権利あれば「替え玉 ×N」表記
-  //   無料権利（pendingKaedamaRight）+ 有料権利（pendingKaedamaRightsPaid[]）の合計
-  //   待機が残ってればオレンジ #ff9800、全て注文済になればグレー #bdbdbd
-  let kaedamaRightBadge = '';
-  let kaedamaRightBadgeBig = '';
-  {
-    const freeR = main.pendingKaedamaRight;
-    const freePending = !!(freeR && !freeR.requested);
-    const freeDone    = !!(freeR && freeR.requested);
-    // 学生替え玉（無料）権利も合算
-    const studentR = main.pendingStudentKaedamaRight;
-    const studentPending = !!(studentR && !studentR.requested);
-    const studentDone    = !!(studentR && studentR.requested);
-    const paidArr = Array.isArray(main.pendingKaedamaRightsPaid) ? main.pendingKaedamaRightsPaid : [];
-    const paidPending = paidArr.filter(r => r && !r.requested).length;
-    const paidDone    = paidArr.filter(r => r && r.requested).length;
-    const totalPending = (freePending ? 1 : 0) + (studentPending ? 1 : 0) + paidPending;
-    const totalDone    = (freeDone    ? 1 : 0) + (studentDone    ? 1 : 0) + paidDone;
-    const total = totalPending + totalDone;
-    const hasStudent = !!studentR;
-    // デバッグログ（バッジが出ない時の原因切り分け用）
-    if (freeR || studentR || paidArr.length) {
-      console.log('[kitchen kaedama badge]',
-        'itemId=', main.itemId, 'name=', main.name,
-        'freeR=', freeR, 'studentR=', studentR, 'paid=', paidArr,
-        'totalPending=', totalPending, 'totalDone=', totalDone);
-    }
-    if (total > 0) {
-      const bg = totalPending > 0 ? '#ff9800' : '#bdbdbd';
-      // 替え玉通知バッジは顧客の注文言語に関わらず常に日本語のみで表示する
-      //   （以前は「日本語 / 顧客言語」併記だったが、伝票が見づらいため日本語のみに統一）
-      // 替え玉バッジ：学生は「学替」、通常は「替玉」。縦書き・カード内右寄せで表示（絵文字なし）
-      const kaeWord = hasStudent ? '学替' : '替玉';
-      const label = kaeWord + (total > 1 ? `×${total}` : '');
-      // 縦書きバッジ（カード内右寄せ）
-      kaedamaRightBadge = `<span class="kbadge-vert" style="background:${bg}">${label}</span>`;
-      kaedamaRightBadgeBig = `<span class="kbadge-vert" style="background:${bg};font-size:17px">${label}</span>`;
-    }
-  }
-  // ━━━ Section 1: 名前 + 替え玉バッジ + 辛さ ━━━
+  // ※替え玉「権利」バッジ（替玉/学替）は廃止（替え玉は事前注文ではなく注文後に別オーダーで届くため）。
+  //   ラーメン本体の伝票には替え玉付与バッジを出さない。
+  // ━━━ Section 1: 名前 + 辛さ ━━━
   const headerHtml = `<div class="rg-sec rg-sec-header">
     <div class="rg-check"></div>
     <span class="rg-main-name">${mainName}${main.qty > 1 ? `<span class="rg-main-qty">×${main.qty}</span>` : ''}</span>
-    ${kaedamaRightBadge}
     ${p.spice ? `<span class="rg-spice ${p.spice==='0辛'?'zero':''}">${p.spice}</span>` : ''}
   </div>`;
 
@@ -3852,9 +3811,11 @@ function renderKaedamaListCard(order, item, itemIdx, unitIdx) {
   </div>`;
 }
 
-// ラーメンに紐付く替え玉「権利」バッジ（全体表示と同一ロジック）を小さめで返す。権利なしは ''
-//   待機が残ればオレンジ #ff9800／全て注文済ならグレー #bdbdbd。複数権利は「替え玉 ×N」。
+// ※替え玉「権利」付与バッジ（替玉/学替）は廃止（事前注文ではなく注文後に別オーダーで届くため）。
+//   ラーメン本体には替え玉付与バッジを出さない。常に '' を返す。
 function getKaedamaRightBadgeSmall(main) {
+  return '';
+  // 以下、旧ロジック（未使用）
   if (!main) return '';
   const freeR = main.pendingKaedamaRight;
   const freePending = !!(freeR && !freeR.requested);
