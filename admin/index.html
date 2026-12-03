@@ -1238,6 +1238,19 @@ function getItemLogicalCat(item) {
   return MOTONARI.classifyByName((item && item.name) || '');
 }
 
+// テイクアウト（cat:'takeout'）の税込売上合計。
+//   客単価は「ラーメン＋定食の杯数」を客数の分母にしており、テイクアウトは客数に乗らない。
+//   そのため客単価の分子（売上）からもテイクアウト分を除外して計算する（売上高表示自体は従来どおり含む）。
+function sumTakeoutSalesTax(orders) {
+  let s = 0;
+  (orders || []).forEach(o => {
+    (o.items || []).forEach(item => {
+      if (getItemLogicalCat(item) === 'takeout') s += (item.total || 0);
+    });
+  });
+  return s;
+}
+
 // 営業日の締め時刻（時）。この時刻より前（深夜）の注文は「前日の営業」として集計する。
 //   例: 2 → 深夜0:00〜1:59 の注文は前日扱い。日付を跨いだ深夜営業を前日の日報に含める。
 const BUSINESS_DAY_CUTOFF_HOUR = 2;
@@ -3200,8 +3213,9 @@ function renderDashboard() {
   // 客数 = ラーメン杯数 + 定食数（customerCountOverride があれば優先）
   const customers = countCustomersFromOrders(todayOrders);
 
-  // 客単価（税抜ベース）
-  const avg = customers > 0 ? Math.round(salesNoTax / customers) : 0;
+  // 客単価（税抜ベース）：テイクアウト売上は客数に乗らないため分子からも除外
+  const avgSalesNoTax = Math.round((salesTax - sumTakeoutSalesTax(todayOrders)) / 1.10);
+  const avg = customers > 0 ? Math.round(avgSalesNoTax / customers) : 0;
 
   // 新規率
   const vr = calcVisitRate(todayOrders);
@@ -3632,8 +3646,9 @@ function calcReportFor(session) {
   const salesNoTax = Math.round(salesTax / 1.10);
   // 客数 = ラーメン杯数 + 定食数（customerCountOverride があれば優先）
   const customers = countCustomersFromOrders(orders);
-  // 客単価は税抜ベースで計算
-  const avg = customers > 0 ? Math.round(salesNoTax / customers) : 0;
+  // 客単価は税抜ベースで計算：テイクアウト売上は客数に乗らないため分子からも除外
+  const avgSalesNoTax = Math.round((salesTax - sumTakeoutSalesTax(orders)) / 1.10);
+  const avg = customers > 0 ? Math.round(avgSalesNoTax / customers) : 0;
   // 商品別カウント
   const counts = {};
   orders.forEach(o => {
@@ -4267,8 +4282,9 @@ function renderAnalytics() {
   const totalSalesNoTax = Math.round(totalSalesTax / 1.10) + (anBase.salesNoTax || 0);
   // 客数合計（customerCountOverride があれば優先、無ければラーメン+定食数）＋ 5月ベースライン
   const customers = countCustomersFromOrders(allFiltered) + (anBase.customers || 0);
-  // 客単価
-  const avg = customers > 0 ? Math.round(totalSalesNoTax / customers) : 0;
+  // 客単価：テイクアウト売上は客数に乗らないため分子からも除外（売上高表示 totalSalesNoTax は従来どおり含む）
+  const avgSalesNoTax = Math.round((totalSalesTax - sumTakeoutSalesTax(allFiltered)) / 1.10) + (anBase.salesNoTax || 0);
+  const avg = customers > 0 ? Math.round(avgSalesNoTax / customers) : 0;
   // 新規率 / 外国人率
   const visitRate = calcVisitRate(allFiltered);
   const foreignRate = calcForeignRate(allFiltered);
