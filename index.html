@@ -534,6 +534,12 @@ body.dark-bg{background:#111}
   <div class="s-sub" id="successMsg">ご注文を承りました
 しばらくお待ちください</div>
   <div class="s-sub" id="orderSummaryEl" style="font-size:12px;max-width:280px"></div>
+  <!-- 注文後に表示される替え玉注文カード（銘苅本店の青カードを参照／嘉手納ベースのオレンジ＋黒文字） -->
+  <div id="scKaedamaPrompt" style="display:none;width:100%;max-width:340px;margin:22px auto 0;background:#fff3e0;border:2px solid #e65100;border-radius:14px;padding:16px 14px;text-align:center">
+    <div id="scKaedamaPromptHeading" style="font-size:16px;font-weight:900;color:#000;line-height:1.5;margin-bottom:8px">替え玉はこちらからご注文いただけます</div>
+    <div id="scKaedamaPromptNote" style="font-size:12px;font-weight:700;color:#000;background:#ffe0b2;border-radius:10px;padding:10px 12px;line-height:1.6;margin-bottom:14px">🍜 食べ進めて“替え玉が欲しい”と思ってからご注文いただくと、出来たてをお出しできます（今すぐでなくてOKです）</div>
+    <button id="scKaedamaPromptBtn" onclick="openPendingKaedamaCard()" style="width:100%;padding:14px;border-radius:12px;border:none;background:#e65100;color:#000;font-size:16px;font-weight:900;cursor:pointer;font-family:'Noto Sans JP',sans-serif">🍝 替え玉を注文する</button>
+  </div>
   <button class="back-btn" id="backBtn" onclick="resetOrder()">続けて注文する</button>
 </div>
 
@@ -791,6 +797,32 @@ let catLabels = {
 // 基本カテゴリ順序（recommended が先頭、その後にカスタムカテゴリ）
 const BASE_CAT_ORDER = ['recommended','tonkotsu','shouyu','teishoku','topping','side','drink'];
 let allCatKeys = [...BASE_CAT_ORDER]; // rebuildMenuで動的更新
+
+// ───── 替え玉カテゴリーは「ラーメン注文後のみ」表示（銘苅本店と同仕様）─────
+//   大盛りは注文時の麺サイズ選択で選べる（従来どおり）。替え玉カテゴリー(extranoodles)は
+//   対象ラーメン（豚骨/醤油/つけ麺・定食/学生ラーメン）を1杯でも注文するまでタブ・一覧に出さない。
+const KAEDAMA_CAT_KEY = 'extranoodles';
+const RAMEN_TRIGGER_CATS = ['tonkotsu','shouyu','teishoku'];
+function _isRamenTriggerItem(m){
+  return !!m && (RAMEN_TRIGGER_CATS.includes(m.cat) || isGakuseiRamen(m));
+}
+// 注文履歴を走査し、対象ラーメンを1杯でも注文していれば替え玉カテゴリーを有効化する。
+//   （ページ再読み込みで window._sessionHasRamen が消えても履歴から復元）
+function updateSessionRamenFlag(){
+  let has = false;
+  (orderHistory || []).forEach(o => {
+    if (o && o.paymentType === 'cancelled_by_edit') return;
+    (o.items || []).forEach(it => {
+      const m = (menu || []).find(mm => mm.id === it.itemId);
+      if (_isRamenTriggerItem(m)) has = true;
+    });
+  });
+  if (has && !window._sessionHasRamen) {
+    window._sessionHasRamen = true;
+    const ms = document.getElementById('menuScreen');
+    if (ms && ms.classList.contains('active')) { try { buildTabs(); renderMenu(); } catch(e){} }
+  }
+}
 
 const chashuOpts = {ja:['豚','鶏'],en:['Pork','Chicken'],zh:['猪肉','鸡肉'],ko:['돼지','닭']};
 // チャーシュー選択肢のうち、売り切れ食材（鶏/豚）を除外したリストを返す。
@@ -1710,6 +1742,8 @@ function subscribeOrders(){
     if($('paymentScreen').classList.contains('open')) renderPayment();
     // 無料替え玉の未注文権利をチェック → フローティングボタン表示更新
     updateKaedamaFloatBtn();
+    // ラーメン注文済みなら替え玉カテゴリーを有効化
+    updateSessionRamenFlag();
     // 全注文が paid になったら即時ロック
     checkAllPaidAndLock();
   }, (err) => {
@@ -1752,6 +1786,7 @@ function startOrderPolling(){
         if($('paymentScreen').classList.contains('open')) renderPayment();
         // リスナー切断時でも替え玉バッジ表示を更新（未注文の替え玉権利がある場合に消えないよう）
         updateKaedamaFloatBtn();
+        updateSessionRamenFlag();
       }
       // 重要：会計済みチェックは毎回実行（リスナーが動いてなくてもここで検知）
       checkAllPaidAndLock();
@@ -1807,6 +1842,7 @@ async function manualFetchOrders(){
     // スリープ復帰／タブ復帰（visibilitychange・focus）でもバッジを再評価。
     // onSnapshot が切れていてもここで替え玉バッジが復活する。
     updateKaedamaFloatBtn();
+    updateSessionRamenFlag();
     checkAllPaidAndLock();
     return true;
   } catch(e) {
@@ -2259,6 +2295,7 @@ function leaveMenu(){
   if(unsubOrders){ unsubOrders(); unsubOrders=null; }
   sessionId=null;
   cart=[]; orderHistory=[];
+  window._sessionHasRamen = false;
   // 明示的にメニューから離脱 → 復元しない
   clearSessionFromLocal();
   _recoveryAttempted = true;
@@ -2323,13 +2360,14 @@ function buildTabs(){
     k, l: (catLabels[lang] && catLabels[lang][k]) || k
   }));
   let tabs = [...baseTabs, ...customTabs];
-  // 替え玉（extranoodles）タブを「トッピング」の左に移動
-  const enIdx = tabs.findIndex(tb => tb.k === 'extranoodles');
+  // 替え玉カテゴリーは対象ラーメンを注文するまで非表示（銘苅本店と同仕様）
+  if (!window._sessionHasRamen) tabs = tabs.filter(tb => tb.k !== KAEDAMA_CAT_KEY);
+  // 替え玉（extranoodles）タブは、表示される時はカテゴリー先頭（「すべて」の直後）に配置
+  const enIdx = tabs.findIndex(tb => tb.k === KAEDAMA_CAT_KEY);
   if (enIdx !== -1) {
     const [enTab] = tabs.splice(enIdx, 1);
-    const topIdx = tabs.findIndex(tb => tb.k === 'topping');
-    if (topIdx !== -1) tabs.splice(topIdx, 0, enTab);
-    else tabs.push(enTab);
+    const allIdx = tabs.findIndex(tb => tb.k === 'all');
+    tabs.splice(allIdx >= 0 ? allIdx + 1 : 0, 0, enTab);
   }
   setHTML('tabsEl', tabs.map(tb=>
     `<button class="tab ${tb.k===currentCat?'active':''}" onclick="filterCat('${tb.k}')">${tb.l}</button>`
@@ -2383,11 +2421,16 @@ function renderMenu(){
   const festKey = ebiFestivalCatKey();
   // 「おすすめ」は期間限定（isRecommendPromoActive）の間だけ最上部に表示。期間外は出さない。
   const showRec = isRecommendPromoActive();
+  // 替え玉カテゴリーを直接選択中でもラーメン未注文なら「すべて」に戻す
+  if (currentCat === KAEDAMA_CAT_KEY && !window._sessionHasRamen) currentCat = 'all';
   const cats = currentCat==='all'
     ? [
+        // 替え玉は注文後、「すべて」表示でも先頭(TOP)に配置
+        ...(window._sessionHasRamen ? [KAEDAMA_CAT_KEY] : []),
         ...(showRec ? ['recommended'] : []),
         ...(festKey ? [festKey] : []),
-        ...allCatKeys.filter(k => k !== 'recommended' && k !== festKey && k !== 'takeout')
+        ...allCatKeys.filter(k => k !== 'recommended' && k !== festKey && k !== 'takeout'
+          && k !== KAEDAMA_CAT_KEY)
       ]
     : [currentCat];
 
@@ -2733,52 +2776,47 @@ function renderModal(){
     }
     reqHtml+=optGrpReq(t.addonNoodleLabel,'noodleSize',noodleOpts,missing);
   }
-  // 平日ランチ特典：替え玉無料 / 大盛り無料（麺サイズの直下に配置）※閲覧専用モードでは非表示
+  // 平日ランチ特典（麺サイズの直下に配置）※閲覧専用モードでは非表示
+  //   ・豚骨 / 醤油(SK系)：大盛りは注文時に選択／替え玉は注文後に「替え玉」から選択（新方式）
+  //   ・つけ麺 / 定食    ：現状どおり（替え玉 or 大盛り を注文時に選択）
   if(!isViewOnly && isLunchWeekday() && c.noodleSize && (item.cat === 'tonkotsu' || actsAsShouyu(item) || item.cat === 'teishoku')){
     const choice = curOpts.lunchFreeChoice || '';
     const isTonkotsu = (item.cat === 'tonkotsu');
     const isTeishoku = (item.cat === 'teishoku');
-    // 現在選択中の麺サイズが「平打ち麺系」かどうかを判定（とんこつのみ大盛り無料の可否に影響／定食には平打ちなし）
     const noodleSize = curOpts.noodleSize || '';
     const isFlat = /(平打ち麺|Flat|宽面|넓은면)/i.test(noodleSize);
-    const lblTitle = (isTonkotsu || isTeishoku)
-      ? ({ja:'🎉 平日ランチ特典：どちらか1つ無料',en:'🎉 Weekday Lunch: pick ONE free',zh:'🎉 工作日午餐：任选1份免费',ko:'🎉 평일 런치：1개 무료'}[lang] || '')
-      : ({ja:'平日ランチ替え玉無料（細麺）',en:'🎉 Weekday Lunch: Extra Noodles (Thin) FREE',zh:'🎉 工作日午餐：加面（细面）免费',ko:'🎉 평일 런치：면 추가(가는면) 무료'}[lang] || '');
-    const lblOomori = {ja:'大盛り無料 (細麺)',en:'Large FREE (Thin)',zh:'大碗免费 (细面)',ko:'곱배기 무료 (가는면)'}[lang] || '大盛り無料 (細麺)';
-    const lblKaedama = (isTonkotsu || isTeishoku)
-      ? ({ja:'替え玉無料 (細麺)',en:'Extra Noodles FREE (Thin)',zh:'加面免费 (细面)',ko:'면 추가 무료 (가는면)'}[lang] || '替え玉無料 (細麺)')
-      : ({ja:'替え玉を注文',en:'Order FREE Extra Noodles (Thin)',zh:'要免费加面 (细面)',ko:'면 추가 (가는면) 무료 주문'}[lang] || '替え玉無料 (細麺)');
-    const lblKaedamaHalf = (isTonkotsu || isTeishoku)
-      ? ({ja:'半替え玉無料 (細麺)',en:'Half Noodles FREE (Thin)',zh:'半份加面免费 (细面)',ko:'반 면 추가 무료 (가는면)'}[lang] || '半替え玉無料 (細麺)')
-      : ({ja:'半替え玉を注文',en:'Order FREE Half Extra Noodles (Thin)',zh:'要免费半份加面 (细面)',ko:'반 면 추가 (가는면) 무료 주문'}[lang] || '半替え玉無料 (細麺)');
-    const lblFlatNote = {ja:'※平打ち麺選択中は大盛り無料は対象外です',en:'※ Free Large not available with Flat noodles',zh:'※ 选择宽面时大碗免费不适用',ko:'※ 넓은면 선택 시 곱배기 무료 대상 외'}[lang] || '';
     const btnBase = 'flex:1;padding:12px 6px;border-radius:10px;font-size:12px;font-weight:900;cursor:pointer;font-family:\'Noto Sans JP\',sans-serif;transition:all 0.15s;line-height:1.3';
     const btnOn = 'background:#e65100;color:#fff;border:2px solid #e65100;box-shadow:0 2px 8px rgba(230,81,0,0.35)';
     const btnOff = 'background:#fff;color:#e65100;border:2px solid #ffd54f';
     const btnDisabled = 'background:#f5f5f5;color:#bbb;border:2px solid #e0e0e0;cursor:not-allowed;box-shadow:none';
-    let buttonsHtml = '';
-    if(isTonkotsu || isTeishoku){
-      // とんこつ：平打ち麺選択中は大盛り無料ボタンを無効化
-      // 定食：平打ち麺の選択肢自体が無いので oomoriDisabled は常に false
-      const oomoriDisabled = isTonkotsu ? isFlat : false;
-      const oomoriStyle = oomoriDisabled ? btnDisabled : (choice==='oomori' ? btnOn : btnOff);
-      const oomoriOnclick = oomoriDisabled ? '' : `onclick="pickLunchFree('oomori')"`;
-      buttonsHtml = `
-        <button onclick="pickLunchFree('kaedama')" style="${btnBase};${choice==='kaedama'?btnOn:btnOff}">${lblKaedama}</button>
-        <button onclick="pickLunchFree('kaedamaHalf')" style="${btnBase};${choice==='kaedamaHalf'?btnOn:btnOff}">${lblKaedamaHalf}</button>
-        <button ${oomoriOnclick} ${oomoriDisabled?'disabled':''} style="${btnBase};${oomoriStyle}">${lblOomori}</button>`;
-    } else {
-      // 醤油は替え玉のみ（半替え玉も追加）
-      buttonsHtml = `
-        <button onclick="pickLunchFree('kaedama')" style="${btnBase};${choice==='kaedama'?btnOn:btnOff}">${lblKaedama}</button>
-        <button onclick="pickLunchFree('kaedamaHalf')" style="${btnBase};${choice==='kaedamaHalf'?btnOn:btnOff}">${lblKaedamaHalf}</button>`;
+    const lblOomori = {ja:'大盛り無料 (細麺)',en:'Large FREE (Thin)',zh:'大碗免费 (细面)',ko:'곱배기 무료 (가는면)'}[lang] || '大盛り無料 (細麺)';
+    const lblFlatNote = {ja:'※平打ち麺選択中は大盛り無料は対象外です',en:'※ Free Large not available with Flat noodles',zh:'※ 选择宽面时大碗免费不适用',ko:'※ 넓은면 선택 시 곱배기 무료 대상 외'}[lang] || '';
+    {
+      // ===== 豚骨・醤油(SK系)・つけ麺/定食 共通：大盛りは注文時／替え玉は注文後 =====
+      //   ・豚骨・餃子定食(細麺)：無料大盛りボタンを表示。醤油(SK系)：無料大盛りは無し。
+      const hasOomori = isTonkotsu || isTeishoku; // 豚骨・餃子定食(細麺)は無料大盛りあり／醤油は無し
+      const lblTitle = {ja:'🎉 平日ランチ特典：替え玉 or 大盛り 無料',en:'🎉 Weekday Lunch: Extra Noodles OR Large — FREE',zh:'🎉 工作日午餐：加面 或 大碗 免费',ko:'🎉 평일 런치：면 추가 또는 곱배기 무료'}[lang] || '';
+      const lblKaedamaAfter = {
+        ja:'替え玉をご希望の方は、ラーメンご注文後に「替え玉」からご選択いただけます',
+        en:'Want extra noodles? Order them from "Extra Noodles" after placing your ramen order',
+        zh:'想加面的顾客，可在点完拉面后从「加面」中选择',
+        ko:'면 추가를 원하시면 라멘 주문 후 「면 추가」에서 선택하실 수 있습니다'
+      }[lang] || '';
+      let buttonsHtml = '';
+      if(hasOomori){
+        const oomoriDisabled = isFlat;
+        const oomoriStyle = oomoriDisabled ? btnDisabled : (choice==='oomori' ? btnOn : btnOff);
+        const oomoriOnclick = oomoriDisabled ? '' : `onclick="pickLunchFree('oomori')"`;
+        buttonsHtml = `<button ${oomoriOnclick} ${oomoriDisabled?'disabled':''} style="${btnBase};${oomoriStyle}">${lblOomori}</button>`;
+      }
+      const flatNoteHtml = (isTonkotsu && isFlat) ? `<div style="font-size:10px;color:#c0392b;text-align:center;margin-top:4px">${lblFlatNote}</div>` : '';
+      reqHtml+=`<div style="display:flex;flex-direction:column;gap:8px;margin:8px 0 16px;padding:10px 12px;background:#fff8e1;border:1.5px solid #ffd54f;border-radius:10px">
+        <div style="font-size:14px;font-weight:700;color:#e65100;text-align:center;letter-spacing:0.5px">${lblTitle}</div>
+        <div style="font-size:11.5px;color:#7d5a00;text-align:center;line-height:1.55">${lblKaedamaAfter}</div>
+        ${hasOomori?`<div style="display:flex;gap:8px">${buttonsHtml}</div>`:''}
+        ${flatNoteHtml}
+      </div>`;
     }
-    const flatNoteHtml = (isTonkotsu && isFlat) ? `<div style="font-size:10px;color:#c0392b;text-align:center;margin-top:4px">${lblFlatNote}</div>` : '';
-    reqHtml+=`<div style="display:flex;flex-direction:column;gap:8px;margin:8px 0 16px;padding:10px 12px;background:#fff8e1;border:1.5px solid #ffd54f;border-radius:10px">
-      <div style="font-size:14px;font-weight:700;color:#e65100;text-align:center;letter-spacing:0.5px">${lblTitle}</div>
-      <div style="display:flex;gap:8px">${buttonsHtml}</div>
-      ${flatNoteHtml}
-    </div>`;
   }
   // 学生替え玉（無料）：平日ランチ特典の下に常時表示。表示内容は曜日で切替
   //   ・平日ランチ時　：替え玉 / 半替え玉（平日ランチ特典とは別に1つ選択可能）
@@ -3049,7 +3087,9 @@ function renderModal(){
     // 替え玉カテゴリー（店舗が管理APPで追加したカスタムカテゴリー）を
     // 追加トッピングの上にアドオンとして表示する。カテゴリーkeyは名前(ja)で判定。
     const kaedamaCat = (_customCategories.find(c => c.key && (((c.name && c.name.ja) || '').indexOf('替え玉') !== -1)) || {}).key || '';
-    const addonKae  = kaedamaCat ? addonSection('addonKaedama',(catLabels[lang] && catLabels[lang][kaedamaCat]) || '替え玉',kaedamaCat,t,true) : '';
+    // 替え玉アドオン欄も「ラーメン注文後のみ」表示（替え玉カテゴリーと同仕様）。
+    //   最初のラーメン注文時は非表示。1杯でも注文済みなら以降のラーメンモーダルで表示。
+    const addonKae  = (kaedamaCat && window._sessionHasRamen) ? addonSection('addonKaedama',(catLabels[lang] && catLabels[lang][kaedamaCat]) || '替え玉',kaedamaCat,t,true) : '';
     const addonTop  = addonSection('addonTopping',t.addonToppingLabel,'topping',t,!addonKae);
     const addonSide = addonSection('addonSide',   t.addonSideLabel,   'side',   t,!addonKae && !addonTop);
     const addonDrk  = addonSection('addonDrink',  t.addonDrinkLabel,  'drink',  t,!addonKae && !addonTop && !addonSide);
@@ -3971,11 +4011,17 @@ function addCart(){
   const mainCartItem = {id:Date.now(), groupId, isMain:true, itemId:_cartItemId, name:_cartItemName, opts, qty:qtySafe, price:unitPrice, total:mainTotal};
   // チャーハン＋ミニ醤油ラーメン：キッチン伝票のスタック表示用フラグ（セットは常にミニ醤油付き）
   if(miniShoyuExtra > 0 || _chSet) mainCartItem.miniShoyu = true;
-  // 平日ランチの替え玉/半替え玉無料権を「権利」としてラーメン本体に紐付け（先注文・後提供）
-  // キッチンは初回伝票では替え玉を出さない。お客様が再度オーダーAPPを開いた時に実注文する。
-  if (curOpts.lunchFreeChoice === 'kaedama' || curOpts.lunchFreeChoice === 'kaedamaHalf') {
+  // 平日ランチ特典の無料替え玉を「権利」としてラーメン本体に紐付け（先注文・後提供）。
+  //   キッチンは初回伝票では替え玉を出さない。お客様が替え玉を注文したタイミングで厨房へ届く。
+  if (isLunchWeekday()
+      && (curItem.cat === 'tonkotsu' || actsAsShouyu(curItem) || curItem.cat === 'teishoku')
+      && curItem.custom && curItem.custom.noodleSize
+      && curOpts.lunchFreeChoice !== 'oomori') {
+    // 豚骨・醤油(SK系)・つけ麺/定食：替え玉は注文時に選ばず、ラーメン注文後に「替え玉」から選択。
+    //   「大盛り無料」を取らなかった場合に無料替え玉権利を自動付与（取った場合は二重取り防止で付与しない）。
+    //   麺サイズUIを持つラーメンのみ対象（平日ランチ特典UIの表示条件と一致）。
     mainCartItem.pendingKaedamaRight = {
-      type: curOpts.lunchFreeChoice === 'kaedamaHalf' ? 'half' : 'full',
+      type: 'full',
       requested: false,
       qty: qtySafe
     };
@@ -4346,7 +4392,13 @@ async function placeOrder(){
     setText('orderSummaryEl', cart.map(i=>`${i.name} × ${i.qty}`).join('、'));
     setText('backBtn', t.backBtn);
     $('cartModal').classList.remove('open');
+    // このセッションで対象ラーメンを注文したら替え玉カテゴリーを即有効化
+    if (!window._sessionHasRamen && cart.some(i => _isRamenTriggerItem(menu.find(m => m.id === i.itemId)))) {
+      window._sessionHasRamen = true;
+      try { buildTabs(); renderMenu(); } catch(e){}
+    }
     $('successScreen').classList.add('open');
+    updateSuccessKaedamaPrompt();
     cart=[];
     updateCartBar();
   } catch(e) {
@@ -4373,6 +4425,7 @@ function showPaidScreen(){
     if (s.id !== 'paidScreen') s.classList.remove('open');
   });
   cart=[]; orderHistory=[];
+  window._sessionHasRamen = false;
   if(unsubOrders){ unsubOrders(); unsubOrders=null; }
   sessionId=null;
   // セッション復元用localStorageはクリア、会計済みロック用localStorageは保持
@@ -4930,6 +4983,33 @@ function updateKaedamaFloatBtn() {
   const lbl = document.getElementById('kaedamaFloatBtnLabel');
   const tk = (T_KPC && T_KPC[lang]) || T_KPC.ja;
   if (lbl) lbl.textContent = tk.floatBtn;
+  updateSuccessKaedamaPrompt();
+}
+
+// 注文完了画面（successScreen）に表示する替え玉注文カードの表示更新。
+// 銘苅本店の「注文後に表示される替え玉注文カード」を参照。嘉手納は既存の
+// 替え玉オーダーフロー（openPendingKaedamaCard）を再利用し、ボタンから開く。
+function updateSuccessKaedamaPrompt() {
+  const el = document.getElementById('scKaedamaPrompt');
+  if (!el) return;
+  // 未注文の替え玉権利（無料／学生無料／有料）があるときだけ表示
+  let pendingLen = 0;
+  try { pendingLen = getPendingKaedamaRights().length; } catch(e) { pendingLen = 0; }
+  const show = pendingLen > 0 && sessionActive;
+  el.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  // 多言語テキスト
+  const L = {
+    heading: {ja:'替え玉はこちらからご注文いただけます',en:'Order extra noodles here',zh:'加面请从这里下单',ko:'면 추가는 여기서 주문하실 수 있습니다'}[lang] || '替え玉はこちらからご注文いただけます',
+    note:    {ja:'🍜 食べ進めて“替え玉が欲しい”と思ってからご注文いただくと、出来たてをお出しできます（今すぐでなくてOKです）',en:'🍜 Order once you\'ve eaten a bit and want more — we\'ll make it fresh for you (no need to order right away).',zh:'🍜 吃到一半想加面时再下单，我们会为您现做（不必现在就点）。',ko:'🍜 드시다가 “면 추가”가 생각나실 때 주문하시면 갓 만들어 드립니다 (지금 바로 주문하지 않으셔도 됩니다).'}[lang] || '🍜 食べ進めて“替え玉が欲しい”と思ってからご注文いただくと、出来たてをお出しできます（今すぐでなくてOKです）',
+    btn:     {ja:'🍝 替え玉を注文する',en:'🍝 Order extra noodles',zh:'🍝 下单加面',ko:'🍝 면 추가 주문하기'}[lang] || '🍝 替え玉を注文する'
+  };
+  const h = document.getElementById('scKaedamaPromptHeading');
+  const n = document.getElementById('scKaedamaPromptNote');
+  const b = document.getElementById('scKaedamaPromptBtn');
+  if (h) h.textContent = L.heading;
+  if (n) n.textContent = L.note;
+  if (b) b.textContent = L.btn;
 }
 
 // 保留権利を選択モーダルにロード
