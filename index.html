@@ -2774,7 +2774,11 @@ function renderModal(){
         delete curOpts.kata;
       }
     }
-    reqHtml+=optGrpReq(t.addonNoodleLabel,'noodleSize',noodleOpts,missing);
+    // 細麺グループと平打ち麺グループの境目で改行（細麺の後／平打ち麺の最初で折り返す）
+    const _firstFlatIdx = noodleOpts.findIndex(o => /(平打ち麺|Flat|宽面|넓은면)/i.test(o));
+    const _hasThinBefore = _firstFlatIdx > 0 && noodleOpts.slice(0, _firstFlatIdx).some(o => /(細麺|Thin|细面|가는면)/i.test(o));
+    const _noodleOpts2 = (_firstFlatIdx > 0 && _hasThinBefore) ? { breakBefore: [_firstFlatIdx] } : undefined;
+    reqHtml+=optGrpReq(t.addonNoodleLabel,'noodleSize',noodleOpts,missing,_noodleOpts2);
   }
   // 平日ランチ特典（麺サイズの直下に配置）※閲覧専用モードでは非表示
   //   ・豚骨 / 醤油(SK系)：大盛りは注文時に選択／替え玉は注文後に「替え玉」から選択（新方式）
