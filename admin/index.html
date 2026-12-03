@@ -4568,6 +4568,17 @@ function renderAllMenuCount(counts, orders, itemStats) {
   });
   // 夜の報告と同じセクション別レイアウトで描画（counts = {itemId: 販売数, '10012s': スパイシーつけ麺}）
   let html = renderMenuCountHTML(counts, sections);
+  // テイクアウト（持ち帰り餃子等 cat:'takeout'）：buildMenuSections から除外されているため別枠で集計表示
+  //   （日報の商品別カウントと同じ 🥡 テイクアウト ブロック。counts には itemId で既に含まれている）
+  const _to = calcTakeoutCounts(counts);
+  if (_to.rows.length) {
+    html += `<div style="font-size:11px;font-weight:700;color:var(--accent);letter-spacing:1px;margin-top:12px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border)">🥡 テイクアウト</div>`;
+    _to.rows.forEach(row => {
+      const isZero = row.count === 0;
+      html += `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-radius:6px;font-size:12px;${isZero?'opacity:0.4':''}"><span style="color:#ccc">${row.name}</span><span style="font-family:'Oswald',sans-serif;color:${isZero?'var(--muted)':'var(--accent)'};font-weight:700">${row.count}</span></div>`;
+    });
+    html += `<div style="display:flex;justify-content:space-between;padding:6px 8px;margin-top:2px;border-top:1px solid var(--border);font-size:12px;font-weight:800"><span style="color:#fff">合計</span><span style="font-family:'Oswald',sans-serif;color:var(--accent);font-weight:900">${_to.total}</span></div>`;
+  }
   // 「替え玉など」セクション（無料・ランチタイム無料は除外し、有料のみカウント）
   html += renderKaedamaEtcHTML(calcNoodleOptionCounts(orders || []));
   // 削除済み商品（期間内に販売実績があるもののみ）を末尾に追加
