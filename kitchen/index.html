@@ -3256,7 +3256,13 @@ function parseRamenOpts(opts, mainItem) {
     other: []
   };
   const arr = Array.isArray(opts) ? opts.slice() : [];
-  const canon = mainItem ? MOTONARI.getMenuById(mainItem.itemId) : null;
+  // カスタム商品(id>=10000: パスカード無料ラーメン#10067・学生ラーメン#10051・タンメン#10071 等)は
+  //   canonical に無く MOTONARI.getMenuById が null を返すため cat が取れず、平打ち/細麺の
+  //   noodleChanged 判定が効かずキッチン伝票に麺変更が表示されなかった。
+  //   lookupMenuItem（canonical→カスタム商品フォールバック）で cat を解決する。
+  const canon = mainItem
+    ? ((typeof lookupMenuItem === 'function' ? lookupMenuItem(mainItem.itemId) : null) || MOTONARI.getMenuById(mainItem.itemId))
+    : null;
   const cat = canon ? canon.cat : null;
   // 定食類の場合、麺の量が既に設定された後に出てくる「大盛り/普通盛り」は
   // ライスの量として扱う（旧データ互換性のため）
