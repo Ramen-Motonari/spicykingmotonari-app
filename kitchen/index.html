@@ -3078,7 +3078,10 @@ function ticketNoodleOpt(opt, mainItem) {
   const isFlat = /(平打ち麺|Flat|宽面|넓은면)/i.test(opt);
   const isLarge = /(大盛り|Large|大碗|곱배기)/.test(opt);
   const isLess = /(少|小|Less|少量|적게)/.test(opt);
-  const canon = mainItem ? MOTONARI.getMenuById(mainItem.itemId) : null;
+  // カスタム商品(#10067等)も cat を解決できるよう lookupMenuItem（canonical→カスタム）で取得
+  const canon = mainItem
+    ? ((typeof lookupMenuItem === 'function' ? lookupMenuItem(mainItem.itemId) : null) || MOTONARI.getMenuById(mainItem.itemId))
+    : null;
   const cat = canon ? canon.cat : null;
   const isDefaultNoodle = (cat === 'tonkotsu' && isThin) || (cat === 'shouyu' && isFlat);
   const parts = [];
