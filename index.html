@@ -899,7 +899,7 @@ const noodleSizeOptsGakusei = {
 };
 function getNoodleSizeOpts(l, cat, id){
   if (id === 10051) return noodleSizeOptsGakusei[l];   // 学生ラーメン：醤油＋細麺変更
-  if (id === 10071) return noodleSizeOptsShouyu[l];    // タンメン(#10071)：醤油同様の麺量（平打ち 小/並/大+150）
+  if (id === 10071 || id === 10073) return noodleSizeOptsShouyu[l]; // タンメン(#10071/#10073)：醤油同様の麺量（平打ち 小/並/大+150）
   if (cat === 'shouyu') return noodleSizeOptsShouyu[l];
   if (cat === 'teishoku') return isLunchWeekday() ? noodleSizeOptsTeishokuWeekday[l] : noodleSizeOptsTeishokuWeekend[l];
   return isLunchWeekday() ? noodleSizeOptsWeekday[l] : noodleSizeOptsWeekend[l];
@@ -908,7 +908,7 @@ function getNoodleSizeOpts(l, cat, id){
 function isGakuseiRamen(item){ return !!item && item.id === 10051; }
 // パスカード無料ラーメン(#10067) 判定：ラーメンパスカード所持者限定のパスワードゲート対象。
 function isPassCardRamen(item){ return !!item && item.id === 10067; }
-function actsAsShouyu(item){ return !!item && (item.cat === 'shouyu' || isGakuseiRamen(item) || item.id === 10071); }
+function actsAsShouyu(item){ return !!item && (item.cat === 'shouyu' || isGakuseiRamen(item) || item.id === 10071 || item.id === 10073); }
 // 学生大盛り無料／平日ランチ大盛り無料 用の「無料大盛り」表記を返す（曜日に依存せず無料版を返す）
 //   ・醤油は大盛り無料の対象外（''）
 function getFreeLargeNoodleOpt(cat, l){
@@ -1146,10 +1146,10 @@ function rebuildMenu() {
     if (!it.custom.noodleSize) it.custom.noodleSize = 1;
   });
 
-  // タンメン（#10071）：醤油同様に「麺の量だけ」選べるUI（平打ち 小/並/大+150）を付与。他オプションなし。
-  //   ・getNoodleSizeOpts(id=10071)=醤油の麺量、actsAsShouyu(id=10071)=true で醤油と同じ挙動。
+  // タンメン（#10071 / #10073）：醤油同様に「麺の量だけ」選べるUI（平打ち 小/並/大+150）を付与。他オプションなし。
+  //   ・getNoodleSizeOpts=醤油の麺量、actsAsShouyu=true で醤油と同じ挙動。トッピング等アドオンは isMainDish で表示。
   menu.forEach(it => {
-    if (it.id !== 10071) return;
+    if (it.id !== 10071 && it.id !== 10073) return;
     it.custom = { ...(it.custom || {}) };
     if (!it.custom.noodleSize) it.custom.noodleSize = 1;
   });
@@ -2697,8 +2697,8 @@ function renderModal(){
   $('modalImg').innerHTML = imgInner + closeBtnHtml;
 
   const c=item.custom;
-  // #10071（冬季限定タンメン cat:gentei）はラーメン本体扱い → 麺量＋トッピング等アドオンを表示
-  const isMainDish=['tonkotsu','shouyu','teishoku'].includes(item.cat) || isGakuseiRamen(item) || item.id === 10071;
+  // #10071/#10073（冬季限定タンメン cat:gentei）はラーメン本体扱い → 麺量＋トッピング等アドオンを表示
+  const isMainDish=['tonkotsu','shouyu','teishoku'].includes(item.cat) || isGakuseiRamen(item) || item.id === 10071 || item.id === 10073;
   // 売り切れ食材（鶏/豚チャーシュー）で選択肢が消えた場合、選択済みの値を先に解除しておく
   // （getMissingFields より前に行うことで、案内バナーと選択状態の不整合を防ぐ）
   if(c && c.chashu && curOpts.chashu && !availableChashuOpts(lang).includes(curOpts.chashu)) delete curOpts.chashu;
