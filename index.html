@@ -2697,7 +2697,8 @@ function renderModal(){
   $('modalImg').innerHTML = imgInner + closeBtnHtml;
 
   const c=item.custom;
-  const isMainDish=['tonkotsu','shouyu','teishoku'].includes(item.cat) || isGakuseiRamen(item);
+  // #10071（冬季限定タンメン cat:gentei）はラーメン本体扱い → 麺量＋トッピング等アドオンを表示
+  const isMainDish=['tonkotsu','shouyu','teishoku'].includes(item.cat) || isGakuseiRamen(item) || item.id === 10071;
   // 売り切れ食材（鶏/豚チャーシュー）で選択肢が消えた場合、選択済みの値を先に解除しておく
   // （getMissingFields より前に行うことで、案内バナーと選択状態の不整合を防ぐ）
   if(c && c.chashu && curOpts.chashu && !availableChashuOpts(lang).includes(curOpts.chashu)) delete curOpts.chashu;

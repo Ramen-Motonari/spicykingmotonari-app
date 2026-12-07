@@ -3026,6 +3026,7 @@ function buildItemGroups(items) {
 // アイテムの論理カテゴリを統一判定（canonical → custom → 名前 の順）
 function getItemLogicalCat(item) {
   if (!item) return null;
+  if (item.itemId === 10071) return 'ramen'; // 冬季限定タンメン(cat:gentei)はラーメン本体扱い
   const canon = MOTONARI.getMenuById(item.itemId);
   if (canon) return MOTONARI.getLogicalCategory(canon);
   const custom = _kitchenCustomMenuItems.find(c => c.id === item.itemId);
@@ -3082,7 +3083,8 @@ function ticketNoodleOpt(opt, mainItem) {
   const canon = mainItem
     ? ((typeof lookupMenuItem === 'function' ? lookupMenuItem(mainItem.itemId) : null) || MOTONARI.getMenuById(mainItem.itemId))
     : null;
-  const cat = canon ? canon.cat : null;
+  let cat = canon ? canon.cat : null;
+  if (mainItem && mainItem.itemId === 10071) cat = 'shouyu'; // 冬季限定タンメン：醤油ラーメン同様の麺表示
   const isDefaultNoodle = (cat === 'tonkotsu' && isThin) || (cat === 'shouyu' && isFlat);
   const parts = [];
   if (!isDefaultNoodle) {
@@ -3266,7 +3268,8 @@ function parseRamenOpts(opts, mainItem) {
   const canon = mainItem
     ? ((typeof lookupMenuItem === 'function' ? lookupMenuItem(mainItem.itemId) : null) || MOTONARI.getMenuById(mainItem.itemId))
     : null;
-  const cat = canon ? canon.cat : null;
+  let cat = canon ? canon.cat : null;
+  if (mainItem && mainItem.itemId === 10071) cat = 'shouyu'; // 冬季限定タンメン：醤油ラーメン同様の麺表示（平打ちデフォルト＝小/大盛りのみ表示）
   // 定食類の場合、麺の量が既に設定された後に出てくる「大盛り/普通盛り」は
   // ライスの量として扱う（旧データ互換性のため）
   const isTeishoku = (cat === 'teishoku');
