@@ -1051,9 +1051,16 @@ function rebuildMenu() {
     if ((m.id === 40 || m.id === 41) && kaedamaCatKey) item.cat = kaedamaCatKey;
     merged.push(wrapLunchFree(item));
   });
+  // 曜日限定表示（端末の曜日で判定。営業開始時のリロード＋下の日付監視で切り替わる）：
+  //   ・タンメン類(#10071/#10073 冬季限定)＝月・火のみ表示／その他曜日は非表示
+  //   ・海老KINGつけ麺3種(#10041/#10042/#10050)＝月・火は非表示／その他曜日は表示
+  const _dow = new Date().getDay(); // 0=日 1=月 2=火 … 6=土
+  const _isMonTue = (_dow === 1 || _dow === 2);
   // custom items
   _customMenuItems.forEach((c, idx) => {
     if (c.hidden) return;
+    if ((c.id === 10071 || c.id === 10073) && !_isMonTue) return;                 // タンメン：月火のみ表示
+    if ((c.id === 10041 || c.id === 10042 || c.id === 10050) && _isMonTue) return; // 海老KINGつけ麺：月火は非表示
     merged.push({
       id: c.id,
       cat: c.cat,
@@ -1242,6 +1249,21 @@ function rebuildMenu() {
 
 // 起動時に初期メニュー構築
 rebuildMenu();
+
+// 曜日限定商品（タンメン＝月火のみ／海老KINGつけ麺＝月火以外）の表示を、
+// 端末を開いたまま日付をまたいでも切り替えるため、曜日の変化を監視して再構築する。
+let _dowWatch = new Date().getDay();
+setInterval(() => {
+  const d = new Date().getDay();
+  if (d !== _dowWatch) {
+    _dowWatch = d;
+    try {
+      rebuildMenu();
+      if (typeof buildTabs === 'function') buildTabs();
+      if (typeof renderMenu === 'function') renderMenu();
+    } catch(e) { console.warn('[dow-watch] rebuild failed:', e); }
+  }
+}, 60000); // 1分ごとに曜日をチェック
 
 /* ========== STATE ========== */
 let lang='ja', currentCat='all', cart=[], curItem=null, curOpts={}, curQty=1;
@@ -2353,7 +2375,9 @@ function buildTabs(){
     {k:'teishoku',l:t.tabTeishoku},{k:'topping',l:t.tabTopping},{k:'side',l:t.tabSide},{k:'drink',l:t.tabDrink}
   ];
   // カスタムカテゴリをタブに追加（基本カテゴリ以外／海老祭りは上で追加済みなので除外）
-  const customTabs = allCatKeys.filter(k => !BASE_CAT_ORDER.includes(k) && k !== festKey && k !== 'takeout').map(k => ({
+  // 商品が1つも無いカスタムカテゴリ（例：冬季限定が月火以外で空）のタブは出さない
+  const customTabs = allCatKeys.filter(k => !BASE_CAT_ORDER.includes(k) && k !== festKey && k !== 'takeout'
+      && menu.some(m => m.cat === k)).map(k => ({
     k, l: (catLabels[lang] && catLabels[lang][k]) || k
   }));
   let tabs = [...baseTabs, ...customTabs];
