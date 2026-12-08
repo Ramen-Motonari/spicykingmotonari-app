@@ -1232,6 +1232,9 @@ function countForeignCustomersFromOrders(orders) {
 }
 
 function getItemLogicalCat(item) {
+  // タンメン類（#10071/#10073 cat:gentei, #10072 ジャンボタンメン）はラーメン杯数としてカウントする
+  const _id = item && item.itemId;
+  if (_id === 10071 || _id === 10072 || _id === 10073) return 'ramen';
   const cat = getItemCat(item);
   if (cat === 'tonkotsu' || cat === 'shouyu') return 'ramen';
   if (cat === 'teishoku') return 'teishoku';
@@ -3411,7 +3414,7 @@ function buildMenuSections(mode) {
     ];
     mapKey = (m) => {
       const k = getDinnerSectionKey(m);
-      if (k === 'tonkotsu' || k === 'curry' || k === 'shouyu') return 'ramen';
+      if (k === 'tonkotsu' || k === 'curry' || k === 'shouyu' || k === 'gentei') return 'ramen';
       if (k === 'side' || k === 'topping') return 'sidetop';
       return (k === 'teishoku' || k === 'drink' || k === 'goods' || k === 'extranoodles') ? k : null;
     };
@@ -3422,6 +3425,7 @@ function buildMenuSections(mode) {
       { key: 'curry',    label: '🍛 ラーメン - カレー' },
       { key: 'shouyu',   label: '🍜 ラーメン - 醤油' },
       { key: 'teishoku', label: '🥢 つけ麺・定食' },
+      { key: 'gentei',   label: '❄️ 冬限定' },
       { key: 'topping',  label: '🥄 追加トッピング' },
       { key: 'extranoodles', label: '🍜 替え玉' },
       { key: 'side',     label: '🥟 サイド' },
@@ -3572,6 +3576,7 @@ function getDinnerSectionKey(item) {
   }
   if (item.cat === 'shouyu') return 'shouyu';
   if (item.cat === 'teishoku') return 'teishoku';
+  if (item.cat === 'gentei') return 'gentei'; // 冬季限定カテゴリ（タンメン類）→【冬限定】枠（つけ麺・定食の下）
   if (item.cat === 'topping') return 'topping';
   if (item.cat === 'side') return 'side';
   if (item.cat === 'drink') return 'drink';
@@ -3963,19 +3968,19 @@ function buildReportText(session) {
   txt += `${SEP}\n`;
   txt += `●メニュー別売上高\n`;
   txt += `\n`;
-  // メニュー一覧：豚骨/カレー/醤油/定食/トッピング/サイド/ドリンク の順
+  // メニュー一覧：豚骨/カレー/醤油/定食/冬限定/トッピング/サイド/ドリンク の順
   const sectionEmojis = {
-    tonkotsu: '【豚骨】', curry: '【カレー】', shouyu: '【醤油】', teishoku: '【定食】',
+    tonkotsu: '【豚骨】', curry: '【カレー】', shouyu: '【醤油】', teishoku: '【定食】', gentei: '【冬限定】',
     topping: '【追加トッピング】', extranoodles: '【替え玉】', side: '【サイド】', drink: '【ドリンク】', goods: '【グッズ】'
   };
   const visible = getVisibleMenuItems();
   // セクション別にグルーピング
-  const grouped = { tonkotsu: [], curry: [], shouyu: [], teishoku: [], topping: [], extranoodles: [], side: [], drink: [], goods: [] };
+  const grouped = { tonkotsu: [], curry: [], shouyu: [], teishoku: [], gentei: [], topping: [], extranoodles: [], side: [], drink: [], goods: [] };
   visible.forEach(item => {
     const key = getDinnerSectionKey({ cat: item.cat, name: { ja: item.name } });
     if (key && grouped[key]) grouped[key].push(item);
   });
-  ['tonkotsu','curry','shouyu','teishoku','topping','extranoodles','side','drink','goods'].forEach(key => {
+  ['tonkotsu','curry','shouyu','teishoku','gentei','topping','extranoodles','side','drink','goods'].forEach(key => {
     if (!grouped[key].length) return;
     txt += `${sectionEmojis[key]}\n`;
     grouped[key].forEach(item => {
