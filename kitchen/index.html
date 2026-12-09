@@ -3084,6 +3084,7 @@ function ticketNoodleOpt(opt, mainItem) {
     ? ((typeof lookupMenuItem === 'function' ? lookupMenuItem(mainItem.itemId) : null) || MOTONARI.getMenuById(mainItem.itemId))
     : null;
   let cat = canon ? canon.cat : null;
+  if (mainItem && mainItem.itemId === 10051) cat = 'tonkotsu'; // 学生ラーメン：細麺デフォルト→平打ちは「平打ち麺変更」(赤)＋量を表示
   if (mainItem && (mainItem.itemId === 10071 || mainItem.itemId === 10073)) cat = 'shouyu'; // 冬季限定タンメン(#10071/#10073)：醤油ラーメン同様の麺表示
   const isDefaultNoodle = (cat === 'tonkotsu' && isThin) || (cat === 'shouyu' && isFlat);
   const parts = [];
@@ -3269,6 +3270,7 @@ function parseRamenOpts(opts, mainItem) {
     ? ((typeof lookupMenuItem === 'function' ? lookupMenuItem(mainItem.itemId) : null) || MOTONARI.getMenuById(mainItem.itemId))
     : null;
   let cat = canon ? canon.cat : null;
+  if (mainItem && mainItem.itemId === 10051) cat = 'tonkotsu'; // 学生ラーメン：細麺デフォルト→平打ちは「平打ち麺変更」(赤)＋量を表示
   if (mainItem && (mainItem.itemId === 10071 || mainItem.itemId === 10073)) cat = 'shouyu'; // 冬季限定タンメン(#10071/#10073)：醤油ラーメン同様の麺表示（平打ちデフォルト＝小/大盛りのみ表示）
   // 定食類の場合、麺の量が既に設定された後に出てくる「大盛り/普通盛り」は
   // ライスの量として扱う（旧データ互換性のため）
@@ -3488,7 +3490,7 @@ function renderRamenGroupCard(orderId, grp) {
     // 学生ラーメン(#10051)の「細麺（170g）」など、そのまま確定表示する麺表記
     noodleParts.push(`<span class="rg-noodle-change">${p.noodleExact}</span>`);
   } else if (p.noodleType && p.noodleChanged) {
-    noodleParts.push(`<span class="rg-noodle-change">${p.noodleType}変更</span>`);
+    noodleParts.push(`<span class="rg-noodle-change">${p.noodleType === '平打ち' ? '平打ち麺' : p.noodleType}変更</span>`);
   }
   if (p.qty) {
     const qtyLabel = isTeishokuItem ? `麺${p.qty}` : p.qty;
@@ -3871,7 +3873,7 @@ function renderRamenListCard(order, main, addons, unitIdx, isAdditional) {
   //     ブロックB: 量 + 硬さ
   //     ブロックC: チャーシュー + カレートッピング + その他
   const blockB = [];
-  if (p.noodleType && p.noodleChanged) blockB.push(`<span class="rlist-noodle-change">${p.noodleType}変更</span>`);
+  if (p.noodleType && p.noodleChanged) blockB.push(`<span class="rlist-noodle-change">${p.noodleType === '平打ち' ? '平打ち麺' : p.noodleType}変更</span>`);
   // 定食類は「麺大盛り」と明示してライス量と区別
   const mainCanonList = MOTONARI.getMenuById(main.itemId);
   const isTeishokuListItem = mainCanonList && mainCanonList.cat === 'teishoku';
