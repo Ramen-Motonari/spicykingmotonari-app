@@ -4381,12 +4381,12 @@ function renderAnalytics() {
     const es = document.getElementById('an-uber-sales'); if (es) es.textContent = '¥' + uberSales.toLocaleString(); }
   // その他売上（臨時・税込）を税抜換算 ÷1.10 で売上合計（税抜）に合算
   const otherNoTax = Math.round(otherSalesTaxIncl / 1.10);
-  const salesWithOther = totalSalesNoTax + otherNoTax;          // 店舗のみ（Uber除く）
+  const salesWithOther = totalSalesNoTax + otherNoTax;          // 店舗＋その他（祭り等）。Uber除く
   const uberNoTax = Math.round(uberSales / 1.08);               // Uber（税抜・軽減税率8%）
-  const salesWithUber = salesWithOther + uberNoTax;             // ウーバー込み累計
-  // 左＝ウーバー込み累計、右＝店舗のみ
+  const salesWithUber = salesWithOther + uberNoTax;             // ウーバー（その他）込み累計 ＝ 店舗＋その他＋Uber
+  // 左＝ウーバー（その他）込み累計 ／ 右＝店舗のみ（店舗アプリ売上のみ。その他・Uber除く）
   { const se = document.getElementById('an-sales'); if (se) se.textContent = '¥' + salesWithUber.toLocaleString(); }
-  { const ss = document.getElementById('an-sales-store'); if (ss) ss.textContent = '¥' + salesWithOther.toLocaleString(); }
+  { const ss = document.getElementById('an-sales-store'); if (ss) ss.textContent = '¥' + totalSalesNoTax.toLocaleString(); }
   // セントラル売上（税抜）は店舗売上とは別項目として表示
   { const ce = document.getElementById('an-central'); if (ce) ce.textContent = '¥' + centralSalesNoTax.toLocaleString(); }
   // 前年対比の表示
