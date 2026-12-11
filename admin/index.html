@@ -866,10 +866,6 @@ window.adminLogout = adminLogout;
       <div id="sk-spicy-chart"></div>
     </div>
     <div class="card" style="margin-bottom:14px">
-      <div class="soup-card-head"><div class="card-title"><span>🍛 カレーシリーズ（カレー・チーズカレー・カレースペシャル 合算）</span></div><div class="soup-total"><span class="lbl">合計</span><span><span id="curry-total" class="num">0</span><span class="unit">杯</span></span><span class="soup-pct" id="curry-pct"></span></div></div>
-      <div id="curry-spicy-chart"></div>
-    </div>
-    <div class="card" style="margin-bottom:14px">
       <div class="soup-card-head"><div class="card-title">🥢 醤油（カテゴリー全体）</div><div class="soup-total"><span class="lbl">合計</span><span><span id="shouyu-total" class="num">0</span><span class="unit">杯</span></span><span class="soup-pct" id="shouyu-pct"></span></div></div>
       <div id="shouyu-count-chart"></div>
     </div>
@@ -4869,9 +4865,8 @@ function renderSoupRanking() {
   const grandTotal = calcSoupGrandTotal(filtered, includeBaseline);
   const gtEl = document.getElementById('soup-grand-total');
   if (gtEl) gtEl.textContent = grandTotal;
-  // SK系/カレー系: 辛さ別カウント
+  // SK系: 辛さ別カウント（カレーシリーズはスープランキングから除外）
   renderSpicyChart('sk', filtered, includeBaseline, grandTotal);
-  renderSpicyChart('curry', filtered, includeBaseline, grandTotal);
   // 醤油: カテゴリー全体を商品別カウント
   renderItemCountChart('shouyu', filtered, includeBaseline, grandTotal);
   // 餃子定食・つけ麺: 別カテゴリー扱い（合算しない）
@@ -4936,16 +4931,7 @@ function exportSoupRankingCSV() {
   csv += '"👻 スパイシーキングゴースト",' + skGhost + ',"シリーズ比 ' + soupPct(skGhost, skTotal) + '","全体比 ' + soupPct(skGhost, grand) + '"\n';
   csv += '\n';
 
-  // ② カレーシリーズ（辛さ別）
-  csv += '"■ カレーシリーズ（カレー・チーズカレー・カレースペシャル 合算）"\n';
-  csv += '"辛さ","0辛","1辛","2辛","3辛","4辛","5辛","6辛","7辛","8辛","9辛","10辛","合計"\n';
-  const curryCounts = countSpicy('curry');
-  const curryTotal = Object.values(curryCounts).reduce((a,b)=>a+b,0);
-  csv += '"杯数",' + Object.values(curryCounts).join(',') + ',' + curryTotal + '\n';
-  csv += '"割合（シリーズ比）",' + Object.values(curryCounts).map(v=>'"'+soupPct(v,curryTotal)+'"').join(',') + ',"全体比 ' + soupPct(curryTotal, grand) + '"\n';
-  csv += '\n';
-
-  // ③ 商品別（醤油カテゴリー全体 ／ つけ麺・定食）
+  // ② 商品別（醤油カテゴリー全体 ／ つけ麺・定食）※カレーシリーズはスープランキングから除外
   const itemGroups = [
     { key: 'shouyu',   label: '■ 醤油（カテゴリー全体）' },
     { key: 'gyoza',    label: '■ 餃子定食' },
@@ -6899,12 +6885,10 @@ function buildSoupRankingPrintHTML() {
       `<div style="font-size:11pt;line-height:1.5">${r.label}　${r.count}（${soupPct(r.count, t)}）</div>`).join('');
   };
 
-  // SK 合計・カレー合計
+  // SK 合計（カレーシリーズはスープランキングから除外）
   const skC = countSpicy('sk');
   const skGhost = countGhost();
   const skTotal = Object.values(skC).reduce((a,b)=>a+b,0) + skGhost;
-  const curryC = countSpicy('curry');
-  const curryTotal = Object.values(curryC).reduce((a,b)=>a+b,0);
 
   // 醤油（カテゴリー全体）・餃子定食・つけ麺の合計（餃子定食とつけ麺は別カテゴリー扱い）
   const shouyuTotal = soupGroupRows('shouyu', s.filtered, s.includeBaseline).reduce((a,r)=>a+r.count,0);
@@ -6922,15 +6906,11 @@ function buildSoupRankingPrintHTML() {
   <div style="font-size:10pt;text-align:center;color:#444;margin-bottom:3mm;border-bottom:1px solid #000;padding-bottom:3mm">${periodText}${s.includeBaseline ? '　※5月ベースライン加算' : ''}</div>
   <div style="font-size:11pt;font-weight:900;text-align:center;margin-bottom:5mm">全体ラーメン杯数：${grand}杯　（各カテゴリー％の基準）</div>
 
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8mm;margin-bottom:4mm">
+  <div style="margin-bottom:4mm">
     <div>
       <div style="font-size:12pt;font-weight:900;margin-bottom:2mm;border-bottom:1px solid #000;padding-bottom:1mm">■ スパイシーキングシリーズ　合計：${skTotal}（全体比 ${soupPct(skTotal, grand)}）</div>
       ${spicyTwoCol(skC, skTotal)}
       <div style="font-size:11pt;line-height:1.5;margin-top:1.5mm;padding-top:1.5mm;border-top:1px solid #000">👻 スパイシーキングゴースト　${skGhost}（${soupPct(skGhost, skTotal)}）</div>
-    </div>
-    <div>
-      <div style="font-size:12pt;font-weight:900;margin-bottom:2mm;border-bottom:1px solid #000;padding-bottom:1mm">■ カレーシリーズ　合計：${curryTotal}（全体比 ${soupPct(curryTotal, grand)}）</div>
-      ${spicyTwoCol(curryC, curryTotal)}
     </div>
   </div>
 
