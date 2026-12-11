@@ -2381,14 +2381,19 @@ function buildTabs(){
     k, l: (catLabels[lang] && catLabels[lang][k]) || k
   }));
   let tabs = [...baseTabs, ...customTabs];
-  // 替え玉カテゴリーは対象ラーメンを注文するまで非表示（銘苅本店と同仕様）
-  if (!window._sessionHasRamen) tabs = tabs.filter(tb => tb.k !== KAEDAMA_CAT_KEY);
-  // 替え玉（extranoodles）タブは、表示される時はカテゴリー先頭（「すべて」の直後）に配置
+  // 替え玉（extranoodles）タブは最初の注文時から常時表示する（タブのみ。商品一覧はタブから閲覧可）。
+  //   ※ラーメン選択モーダル内の替え玉アドオンは従来どおりラーメン注文後のみ表示（_sessionHasRamen）。
+  //   配置は「つけ麺・定食」の後、「トッピング」の前。
   const enIdx = tabs.findIndex(tb => tb.k === KAEDAMA_CAT_KEY);
   if (enIdx !== -1) {
     const [enTab] = tabs.splice(enIdx, 1);
-    const allIdx = tabs.findIndex(tb => tb.k === 'all');
-    tabs.splice(allIdx >= 0 ? allIdx + 1 : 0, 0, enTab);
+    const topIdx = tabs.findIndex(tb => tb.k === 'topping');
+    if (topIdx !== -1) {
+      tabs.splice(topIdx, 0, enTab);                 // トッピングの前に配置
+    } else {
+      const teiIdx = tabs.findIndex(tb => tb.k === 'teishoku');
+      tabs.splice(teiIdx >= 0 ? teiIdx + 1 : tabs.length, 0, enTab); // 無ければつけ麺・定食の後
+    }
   }
   setHTML('tabsEl', tabs.map(tb=>
     `<button class="tab ${tb.k===currentCat?'active':''}" onclick="filterCat('${tb.k}')">${tb.l}</button>`
@@ -2442,8 +2447,9 @@ function renderMenu(){
   const festKey = ebiFestivalCatKey();
   // 「おすすめ」は期間限定（isRecommendPromoActive）の間だけ最上部に表示。期間外は出さない。
   const showRec = isRecommendPromoActive();
-  // 替え玉カテゴリーを直接選択中でもラーメン未注文なら「すべて」に戻す
-  if (currentCat === KAEDAMA_CAT_KEY && !window._sessionHasRamen) currentCat = 'all';
+  // 替え玉タブは最初から選択可（タブから商品一覧を閲覧できる）。以前の「ラーメン未注文なら
+  // すべてに戻す」制限は撤廃。※「すべて」一覧の替え玉セクションと、ラーメン選択モーダル内の
+  // 替え玉アドオンは従来どおりラーメン注文後のみ表示（下の _sessionHasRamen 判定を維持）。
   const cats = currentCat==='all'
     ? [
         // 替え玉は注文後、「すべて」表示でも先頭(TOP)に配置
