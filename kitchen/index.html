@@ -847,6 +847,7 @@ function kitchenCatLabel(item) {
 if (item.cat === 'tonkotsu') return '豚骨';
 if (item.cat === 'shouyu') return '醤油';
 if (item.cat === 'teishoku') return '定食';
+if (item.cat === 'gentei') return 'タンメン'; // 冬季限定カテゴリ（タンメン類）は専用「タンメン」タブへ
 if (item.cat === 'takeout') return 'テイクアウト';
 if (item.cat === 'topping')return 'トッピング';
 if (item.cat === 'extranoodles') return '替え玉';
@@ -5633,7 +5634,7 @@ try {
 }
 
 // 注文変更
-const ORDER_EDIT_CATS = ['豚骨','醤油','定食','テイクアウト','トッピング','サイド','夜限定','ドリンク','その他'];
+const ORDER_EDIT_CATS = ['豚骨','醤油','定食','タンメン','テイクアウト','トッピング','サイド','夜限定','ドリンク','その他'];
 
 function openOrderEdit() {
 if (!selectedTable) return;
